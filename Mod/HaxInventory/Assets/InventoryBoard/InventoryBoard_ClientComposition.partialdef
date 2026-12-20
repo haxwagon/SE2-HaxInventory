@@ -1,0 +1,60 @@
+{
+  "$Bundles": {
+    "System.Runtime": "1.0.0.0",
+    "VRage": "4.1.1.97"
+  },
+  "$Type": "VRage:Keen.VRage.ContentPipeline.Definitions.PartialDefinitionDiff",
+  "$Value": {
+    "BaseDefinition": "a016a8eb-5b62-44ee-b52b-e61b724404ce",
+    "PartialDefinitionKind": "Copy",
+    "Manipulator": {
+      "Guid": "17b62e24-ee47-4bfb-968c-2f4578f48376",
+      "Components": {
+        "$DeltaEncoded": true,
+        "Keys": [
+          "b7bf405c-71aa-46a1-a5ec-4c690f2ab7e3",
+          "e58b8f69-45da-40d4-82b0-f1a82564a53a",
+          "a1687822-b4c2-4bcb-961e-3e44fae3221d",
+          "d358358e-30b3-484a-b8b8-2e5568c7298b",
+          "4c7a5e12-ff2f-4dc1-be4b-2a103a951fcd",
+          "82387aa9-8ce8-40da-a2be-2f5230bb007a",
+          "60e7c36a-2b7a-4a26-bf52-3bf6a5278d7e",
+          "0d486762-8202-4564-b164-19f08a3d15c4",
+          "91e12dcf-837b-4bec-8269-cf48c52a1e1f"
+        ],
+        "Changed": [
+          {
+            "Kind": "Update",
+            "Index": 3,
+            "Value": {
+              "Definition": "2725c0fd-5e7e-467e-9dfa-a29e7b0aa57e"
+            }
+          },
+          {
+            "Kind": "Update",
+            "Index": 8,
+            "Value": {
+              "Definition": "b0ca812c-1909-4100-93d9-c58100c94921"
+            }
+          }
+        ],
+        "Removed": [
+          "bc5652a0-1296-4040-adc3-a2b9c35d5afc"
+        ]
+      },
+      "TagSlots": {
+        "$DeltaEncoded": true,
+        "RemovedKeys": [
+          "IBlockPhysicsColliderProvider",
+          "PhysicsColliderProvider",
+          "IMountPointModifier",
+          "IIntegrityModifier",
+          "BreakableBlockComponent"
+        ],
+        "ModifiedKeys": []
+      }
+    },
+    "DefinitionType": "VRage:Keen.VRage.DCS.Definitions.EntityCompositeDefinition",
+    "PriorityOverride": false
+  }
+}

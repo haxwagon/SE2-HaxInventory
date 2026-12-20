@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HaxInventory · Quick guide</title>
+<style>
+@page{size:auto;margin:13mm}
+*{box-sizing:border-box}body{font:16px/1.45 "Segoe UI",sans-serif;color:#152b35;background:#e8eff2;margin:auto;max-width:900px}main{padding:38px;background:white}header{border-bottom:4px solid #168369;padding-bottom:14px}button{float:right;padding:10px;border:none;color:white;background:#145648;cursor:pointer;border-radius:4px}small{font-weight:700;letter-spacing:.14em;color:#11634e}h1,h2{font-family:Bahnschrift,"Segoe UI",sans-serif;line-height:1.12;margin:10px 0}h1{font-size:36px}h2{font-size:22px;margin-top:22px;color:#126654}p,ol{margin:8px 0}ol{padding-left:24px}li{margin:6px 0}table{width:100%;border-collapse:collapse}td{vertical-align:top;padding:7px 4px;border-bottom:1px solid #ccdbdf}td:first-child{font-weight:600;width:35%}code{font-family:Consolas,monospace}footer{margin-top:20px;border-top:2px solid #168369;padding-top:10px}
+@media print{body{font-size:10pt;line-height:1.32;background:white}main{padding:0}h1{font-size:25pt}h2{font-size:14pt;margin-top:13px}button{display:none}td{padding:4px}tr{break-inside:avoid}}
+</style></head><body><main>
+<header><button onclick="window.print()">Print or save PDF</button>
+<small>HAX &nbsp; / &nbsp; SPACE ENGINEERS 2 &nbsp; / &nbsp; SINGLE PLAYER</small>
+<h1>HaxInventory</h1><p>Choose the compact manager or wide board. Use the separate plugin for automation.</p></header>
+<h2>First transfer</h2>
+<ol><li>Connect any of the five ports to cargo on your powered grid. Open the manager in Grid → Control Panel.</li>
+<li>Enabled managers scan cargo and routes every two seconds. In Storage, pick a role and choose <b>Apply rules</b>.</li>
+<li>Give both bins <b>Ores</b> at equal priority to split iron ore evenly. <b>Activity</b> shows verified transfers.</li></ol>
+<h2>Replenish your supplies</h2>
+<p>In <b>Targets</b>, choose an item and set the network total. Zero removes a target. Use Select item to filter the full catalog, even with empty storage. For example, target 20 Medikits and reserve five in each of two containers. Those ten count toward the 20.</p>
+<table><tr><td>Loadout → Keep</td><td>Top up and return surplus.</td></tr><tr><td>Minimum</td><td>Fill a reserve and keep extras.</td></tr><tr><td>Limit</td><td>Send out excess only.</td></tr><tr><td>All</td><td>Collect remaining stock.</td></tr></table>
+<p>Choose <b>Apply rules</b>. For ordinary storage, give both bins the same category and priority. Locked prevents transfers. Hidden excludes stock from totals.</p>
+<h2>Production and displays</h2>
+<p>Preload ingredients. Choose <b>Preview production</b> and confirm <b>Queue batch</b> within 30 seconds. Auto-craft checks during idle sorting. Missing recipes leave a shortage visible.</p>
+<p>Use <b>Services</b> for fuel, ore and a standalone LCD tagged <code>[HaxStock]</code>. Use <b>Activity</b> for tasks, recent transfers and stock. Stock is green at target, amber from 50% to below target, red below 50%. The board shows the local time of its last scan.</p>
+<footer>Linked managers on one grid share a sorter. Settings save with the controller. The on/off setting persists. Services → Push surplus works with both switches off. To automate unloading, enable Auto-push on the ship and Auto-pull on the base. Ship targets and protected loadouts stay aboard.</footer></main></body></html>

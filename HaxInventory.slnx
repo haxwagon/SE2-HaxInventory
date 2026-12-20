@@ -1,0 +1,7 @@
+<Solution>
+  <Project Path="native/HaxInventory.Core/HaxInventory.Core.csproj" />
+  <Project Path="native/HaxInventory.Core.Checks/HaxInventory.Core.Checks.csproj" />
+  <Project Path="native/HaxInventory.Production/HaxInventory.Production.csproj" />
+  <Project Path="native/HaxInventory.Production.Checks/HaxInventory.Production.Checks.csproj" />
+  <Project Path="Plugin/HaxInventory.csproj" />
+</Solution>

@@ -1,0 +1,20 @@
+{
+  "$Bundles": {
+    "System.Runtime": "1.0.0.0",
+    "VRage": "4.1.1.97",
+    "Game2": "4.1.1.97"
+  },
+  "$Type": "Game2:Keen.Game2.Simulation.StreamedUI.Categories.BlockKindDefinitionObjectBuilder",
+  "$Value": {
+    "Guid": "1929d5c2-6457-4f75-9a86-689963a0a1d3",
+    "Name": "HaxInventory_InventoryBoardName",
+    "Description": "HaxInventory_InventoryBoardDescription",
+    "OrderingPriority": 2,
+    "BlockGroups": [
+      {
+        "Key": "747b0457-824e-462d-b3dc-49e0ba765535",
+        "Value": "1c898423-2d95-89cc-a135-ce387c3fe27e"
+      }
+    ]
+  }
+}

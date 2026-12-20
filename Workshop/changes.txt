@@ -1,0 +1,1 @@
+Adds the Hax Inventory Board and five small conveyor ports to each controller. The separate plugin adds guided storage, consumable quotas, production, supply, tasks and shared settings. Remove the legacy 2.5 m prototype before updating.

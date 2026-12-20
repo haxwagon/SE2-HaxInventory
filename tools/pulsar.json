@@ -1,0 +1,6 @@
+[
+  "HaxInventory",
+  "cab6876f-ea11-4bc3-8376-2e1d30b41c06",
+  "Sort connected cargo and maintain stock targets from a manager block.",
+  "Requires HaxInventory block content. Enabled managers automatically sort and balance connected storage."
+]

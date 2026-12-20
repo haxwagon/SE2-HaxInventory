@@ -1,0 +1,7 @@
+{
+  "HaxInventory_GroupName": "Hax Inventory Manager",
+  "HaxInventory_InventoryManagerName": "Hax Inventory Manager",
+  "HaxInventory_InventoryManagerDescription": "Manage cargo and production on a connected conveyor network.",
+  "HaxInventory_InventoryBoardName": "Hax Inventory Board",
+  "HaxInventory_InventoryBoardDescription": "Wide inventory controller with a network status and task display."
+}

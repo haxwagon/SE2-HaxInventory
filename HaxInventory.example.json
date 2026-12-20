@@ -1,0 +1,15 @@
+{
+  "Containers": {
+    "Local/12,-2,0": "[Ores] [P1]",
+    "Local/18,-2,0": "[Components] [P1]",
+    "Local/24,-2,0": "[Special] [Steel Plate=20M]",
+    "Local/30,-2,0": "[Locked]"
+  },
+  "Targets": {
+    "Steel Plate": 200,
+    "Jetpack Fuel Tank": 12
+  },
+  "AutoCraft": false,
+  "AutoPull": false,
+  "AutoPush": false
+}

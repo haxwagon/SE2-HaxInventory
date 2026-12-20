@@ -1,0 +1,22 @@
+{
+  "$Bundles": {
+    "System.Runtime": "1.0.0.0",
+    "VRage": "4.1.1.97",
+    "Game2": "4.1.1.97"
+  },
+  "$Type": "VRage:Keen.VRage.ContentPipeline.Definitions.PartialDefinitionDiff",
+  "$Value": {
+    "BaseDefinition": "9bc551c6-54eb-4064-84b6-62ed87018dec",
+    "PartialDefinitionKind": "Copy",
+    "Manipulator": {
+      "Guid": "b0ca812c-1909-4100-93d9-c58100c94921",
+      "UIData": {
+        "Name": "HaxInventory_InventoryBoardName",
+        "Icon": "{G}4f2bc14c-8691-5123-a143-a041da8f90c3"
+      },
+      "BlockKind": "1929d5c2-6457-4f75-9a86-689963a0a1d3"
+    },
+    "DefinitionType": "Game2:Keen.Game2.Simulation.WorldObjects.CubeBlocks.FunctionalBlockDefinition",
+    "PriorityOverride": false
+  }
+}

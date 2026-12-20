@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>HaxInventory · Cargo manifest</title>
+<style>
+:root{color-scheme:dark;--ink:#e7f0f5;--sub:#a2b6c7;--a:#55e1d0;--line:#2c404e;font:15px/1.5 system-ui,sans-serif;color:var(--ink);background:#0a121a}
+*{box-sizing:border-box}body{margin:0 auto;max-width:1260px;padding:30px clamp(14px,4vw,56px)}header,.stats,.row,nav,.brand{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header,.row{justify-content:space-between}.brand{font-size:22px;font-weight:700;letter-spacing:-.6px}.brand span{color:var(--a)}svg{width:34px;fill:none;stroke:var(--a);stroke-width:1.5}
+h1{font-size:clamp(26px,4vw,42px);letter-spacing:-1px;margin:36px 0 0}h2{font-size:21px;letter-spacing:-.4px;margin:0}p{color:var(--sub);margin:6px 0 16px}button,.file,input{background:#172735;border:1px solid #3c5564;border-radius:6px;padding:10px 14px;font:inherit;color:inherit;max-width:100%}
+button,.file{cursor:pointer;font-weight:600}button:focus-visible,input:focus-visible,.file:focus-within{outline:2px solid var(--a)}button:hover,.file:hover{border-color:var(--a)}
+#save{color:#071b21;background:var(--a)}.file input{position:absolute;width:1px;height:1px;opacity:0}
+.stats{margin:26px 0 32px}.stats div{flex:1;min-width:125px;padding:16px 22px;background:#11202c;border:1px solid var(--line);border-radius:8px}
+.stats strong{display:block;font:600 28px ui-monospace,monospace}
+small,th,.label{color:var(--sub);font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:1.3px}
+#mode{color:#ffc375}nav{gap:20px;border-bottom:1px solid var(--line);margin-bottom:24px}
+nav button{padding:10px 0;background:none;border:none;border-radius:0;color:var(--sub);border-bottom:3px solid transparent}
+nav button[aria-pressed=true]{color:var(--a);border-color:var(--a)}.panel{overflow-x:auto;border:1px solid var(--line);border-radius:8px}table{width:100%;border-collapse:collapse;text-align:left;white-space:nowrap;font-variant-numeric:tabular-nums}
+th,td{padding:12px 16px;border-bottom:1px solid var(--line)}th{background:#162733}td{background:#101d27}tr:last-child td{border:0}
+td small{display:block;font:12px monospace;text-transform:none;letter-spacing:0;max-width:28em;overflow:hidden;text-overflow:ellipsis}
+td input{width:100%;min-width:270px;font:14px monospace}td input[type=number]{min-width:110px;width:135px}
+code{color:var(--a)}.row input{width:230px}#message{color:#ffc375}footer{border-top:1px solid var(--line);margin-top:30px;padding:16px 0;color:var(--sub);font-size:14px}
+</style></head><body>
+<header><div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 9 16 2l13 7v14l-13 7-13-7zM3 9l13 7 13-7M16 16v14M10 5l13 7v6"/></svg><div>Hax<span>Inventory</span></div></div>
+<div class="row"><label class="file">Open scan<input type="file" id="file" accept=".json"></label><button id="save">Export settings</button></div></header>
+<h1>Cargo manifest</h1><p id="mode"></p>
+<div class="stats"><div><span class="label">Containers</span><strong id="bins"></strong></div><div><span class="label">Item types</span><strong id="types"></strong></div><div><span class="label">Planned moves</span><strong id="moves"></strong></div><div><span class="label">Targets</span><strong id="targets"></strong></div></div>
+<nav aria-label="Report sections"><button>Stock</button><button>Containers</button><button>Transfers</button><button>Production</button></nav>
+<div class="row"><h2 id="title"></h2><input type="search" id="filter" placeholder="Filter rows" aria-label="Filter rows"></div>
+<p id="hint"></p>
+<section id="craft" hidden>
+<div class="row"><label><input type="checkbox" id="automatic" disabled> Auto-crafting at scan time</label>
+<div><input type="text" id="item" aria-label="New production target" placeholder="Output name or item GUID"><button id="add">Add target</button></div></div>
+<p>Automatic crafting may spend loaded ingredients. It adds at most one run every 10 seconds when sorting is idle.</p>
+</section>
+<div class="panel"><table><thead></thead><tbody></tbody></table></div>
+<p role="status" id="message"></p>
+<footer>In the Grid Control Panel select Hax Inventory Manager and choose Scan cargo. To import edits, save <code>HaxInventory.json</code> beside <code>HaxInventory.dll</code>, then choose Import on that manager. Enable automatic crafting separately on the block. This page displays a snapshot. It never issues game commands.</footer>
+<script type="application/json" id="snapshot">null</script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id), tabs=[...document.querySelectorAll('nav button')];
+const demo={Stores:[{Id:"Scout/0,0,1",Name:"Intake"},{Id:"Scout/2,1,0",Name:"Ore bay"},{Id:"Scout/1,2,0",Name:"Workshop"},{Id:"Scout/4,0,0",Name:"Repair kit"}],
+Stock:[{ItemId:"IronOre",Category:"Ore",Name:"Iron ore",Quantity:945.75},{ItemId:"SteelPlate",Category:"Component",Name:"Steel plate",Quantity:125},{ItemId:"Nickel",Category:"Ingot",Name:"Nickel ingot",Quantity:50}],
+Moves:[{ItemId:"SteelPlate",From:"Scout/1,2,0",To:"Scout/4,0,0",Quantity:20,Reason:"Loadout"},{ItemId:"IronOre",From:"Scout/0,0,1",To:"Scout/2,1,0",Quantity:945.75,Reason:"Sort Ore"}],
+Settings:{Containers:{"Scout/2,1,0":"[Ores] [P1]","Scout/1,2,0":"[Components]","Scout/4,0,0":"[SteelPlate=20M]"},Targets:{SteelPlate:200}}};
+let data,config,section=0;
+const columns=[["Item","Type","Quantity"],["Container","Tags and quotas"],["Item","From","To","Quantity","Rule"],["Item","In cargo","Wanted","Shortfall"]];
+const notes=["Totals exclude Hidden containers. Quantities use game units.","Use [Ores], [Ingots], [Components], [P1], [Balance] or [Locked]. For loadouts use [item=20], [item=20M], [item=20L] or [item=All].","Proposed moves from the selected scan. Editing settings does not alter this list.","Enter a stock target for an observed item. A blank removes the target. Queue reservations are checked in game."];
+function count(){ $('targets').textContent=Object.keys(config.Targets).length }
+function load(x){
+ if(!x || ![x.Stores,x.Stock,x.Moves].every(Array.isArray)||!x.Settings?.Containers||!x.Settings?.Targets)throw Error("Select a HaxInventory-report.json scan.");
+ data=x;config={...x.Settings,Containers:Object.assign(Object.create(null),x.Settings.Containers),Targets:Object.assign(Object.create(null),x.Settings.Targets),AutoCraft:x.Settings.AutoCraft===true};
+ $('automatic').checked=config.AutoCraft;
+ $('mode').textContent=x===demo?"Sample cargo · Open a scan to edit your own grid":new Date(x.Created).toLocaleString();
+ $('bins').textContent=x.Stores.length;$('types').textContent=x.Stock.length;$('moves').textContent=x.Moves.length;
+ $('filter').value='';$('message').textContent='';count();render()
+}
+function cell(text,sub){
+ const td=document.createElement('td');td.textContent=text;
+ if(sub){const small=document.createElement('small');small.textContent=sub;small.title=sub;td.append(small)}return td
+}
+function editor(key,group){
+ const el=document.createElement('input'),map=config[group],td=cell("");el.setAttribute('aria-label',group+' '+key);
+ if(group==='Targets'){el.type='number';el.min='0';el.max='1000000000';el.step='any'}else{el.maxLength=2048;el.placeholder='[Components] [P1]'}
+ el.value=map[key]??'';
+ el.oninput=()=>{const v=el.value.trim();if(!v)delete map[key];else map[key]=group==='Targets'?Number(v):v;count();$('message').textContent="Unsaved edits. Export settings to keep them."};
+ td.append(el);return td
+}
+function render(){
+ $('craft').hidden=section!==3;
+ const head=document.querySelector('thead'),body=document.querySelector('tbody');head.replaceChildren();body.replaceChildren();
+ tabs.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===section)));$('title').textContent=tabs[section].textContent;$('hint').textContent=notes[section];
+ const header=head.insertRow();for(const t of columns[section]){const th=document.createElement('th');th.textContent=t;header.append(th)}
+ const byId=new Map(data.Stock.map(s=>[s.ItemId,s])),byName=new Map(data.Stores.map(s=>[s.Id,s.Name]));
+ const list=[data.Stock,data.Stores,data.Moves,[...new Set([...byId.keys(),...Object.keys(config.Targets)])]][section];
+ for(const record of list){
+  const id=typeof record==='string'?record:record.ItemId;
+  const s=byId.get(id),name=s?.Name??id;
+  if(!(JSON.stringify(record)+' '+name).toLowerCase().includes($('filter').value.toLowerCase()))continue;
+  const row=body.insertRow();
+  if(section===0)row.append(cell(name,id),cell(s.Category),cell(s.Quantity));
+  if(section===1)row.append(cell(record.Name,record.Id),editor(record.Id,'Containers'));
+  if(section===2)row.append(cell(name),cell(byName.get(record.From)??record.From),cell(byName.get(record.To)??record.To),cell(record.Quantity),cell(record.Reason));
+  if(section===3){
+    const field=editor(id,'Targets'),delta=cell(''),qty=s?.Quantity??0;
+    function update(){delta.textContent=Math.max(0,(config.Targets[id]??0)-qty)}update();field.addEventListener('input',update);
+    row.append(cell(name,id),cell(qty),field,delta)
+  }
+ }
+ if(!body.rows.length){const td=cell('No matching rows');td.colSpan=columns[section].length;body.insertRow().append(td)}
+}
+tabs.forEach((b,i)=>b.onclick=()=>{section=i;$('filter').value='';render()});$('filter').oninput=render;
+
+$('add').onclick=()=>{
+ const key=$('item').value.trim();if(!key)return;
+ if(!(key in config.Targets))config.Targets[key]=0;
+ $('item').value='';$('filter').value=key;count();render()
+};
+$('file').onchange=async e=>{try{const f=e.target.files[0];if(f)load(JSON.parse(await f.text()))}catch(err){$('message').textContent=err.message}};
+$('save').onclick=()=>{
+ if(Object.values(config.Targets).some(v=>!Number.isFinite(v)||v<0||v>1e9)){ $('message').textContent='Targets must be between 0 and 1 billion.';return }
+ const url=URL.createObjectURL(new Blob([JSON.stringify(config,null,2)],{type:'application/json'}));
+ const a=document.createElement('a');a.href=url;a.download=data===demo?'HaxInventory.sample.json':'HaxInventory.json';a.click();
+ setTimeout(()=>URL.revokeObjectURL(url),1000);$('message').textContent='Exported '+a.download
+};
+load(JSON.parse($('snapshot').textContent)??demo);
+</script></body></html>
