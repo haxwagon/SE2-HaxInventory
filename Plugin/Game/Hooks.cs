@@ -43,6 +43,7 @@ internal static class Hooks
 
     public static void Tick()
     {
+        BlockContent.Check();
         var old=Current;
         var client=Sessions.Client;
         var server=Sessions.Server;
@@ -56,6 +57,12 @@ internal static class Hooks
     }
 
     static void Simulation(Scene __instance)
+    {
+        try { SimulationCore(__instance); }
+        catch (Exception failure) { SE2Core.Feature.HookFailed(typeof(Hooks), nameof(Simulation), failure); }
+    }
+
+    static void SimulationCore(Scene __instance)
     {
         var link=Current;
         if(link!=null && !link.Closed && link.Server.Scene==__instance &&

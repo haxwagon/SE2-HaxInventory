@@ -59,14 +59,12 @@ public sealed class InventorySettings
 
 public static class Rules
 {
-    private static readonly string Folder = Path.GetDirectoryName(typeof(Rules).Assembly.Location) ?? AppContext.BaseDirectory;
-    private static readonly string Config = Path.Combine(Folder, "HaxInventory.json");
-    public static InventorySettings ReadProfile()
+    public static InventorySettings ReadProfile(string folder)
     {
-        var file=new FileInfo(Config);
-        if(!file.Exists)throw new InvalidDataException("Place HaxInventory.json beside the plugin before importing.");
+        var file=new FileInfo(Path.Combine(folder,"HaxInventory.json"));
+        if(!file.Exists)throw new InvalidDataException($"Place HaxInventory.json in {folder} before importing.");
         if(file.Length>1024*1024)throw new InvalidDataException("HaxInventory.json exceeds 1 MB.");
-        var settings=InventorySettings.Parse(File.ReadAllText(Config));
+        var settings=InventorySettings.Parse(File.ReadAllText(file.FullName));
         if(settings.Targets.Count>64)throw new InvalidDataException("Import supports up to 64 production targets.");
         return settings;
     }
@@ -76,7 +74,7 @@ public static class Rules
     public static string? TakeReportError() => Interlocked.Exchange(ref reportError, null);
 
     // The worker receives value snapshots only, never a game component or a live route.
-    public static Task QueueReport(IReadOnlyList<Store> stores, IReadOnlyList<Move> moves, InventorySettings settings)
+    public static Task QueueReport(string folder, IReadOnlyList<Store> stores, IReadOnlyList<Move> moves, InventorySettings settings)
     {
         var serial = Interlocked.Increment(ref requested);
         var captured = DateTimeOffset.UtcNow;
@@ -84,12 +82,12 @@ public static class Rules
         {
             lock (OutputGate)
             {
-                if (serial == Interlocked.Read(ref requested)) WriteReport(stores, moves, settings, captured);
+                if (serial == Interlocked.Read(ref requested)) WriteReport(folder, stores, moves, settings, captured);
             }
         });
     }
 
-    private static void WriteReport(IReadOnlyList<Store> stores, IReadOnlyList<Move> moves,
+    private static void WriteReport(string folder, IReadOnlyList<Store> stores, IReadOnlyList<Move> moves,
         InventorySettings settings, DateTimeOffset captured)
     {
         try
@@ -100,7 +98,8 @@ public static class Rules
                 Moves = moves, Settings = settings
             };
             var data = JsonSerializer.SerializeToUtf8Bytes(report, new JsonSerializerOptions { WriteIndented = true });
-            var file = Path.Combine(Folder, "HaxInventory-report.json");
+            Directory.CreateDirectory(folder);
+            var file = Path.Combine(folder, "HaxInventory-report.json");
             File.WriteAllBytes(file + ".tmp", data);
             File.Move(file + ".tmp", file, overwrite:true);
             // Default System.Text.Json escaping keeps user labels inert in the JSON script element.

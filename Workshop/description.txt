@@ -2,6 +2,8 @@ Manage one conveyor network from the loading bay.
 
 Choose a compact controller or a wide inventory board. Sorting and production planning require the separate HaxInventory plugin.
 
+[url=https://github.com/haxwagon/SE2-HaxInventory]HaxInventory plugin and setup guide[/url]
+
 Included with your subscription
 • The Hax Inventory Manager fits the same 50 cm space as a small gyroscope. The Hax Inventory Board measures 1.5 × 1 × 0.5 m.
 • Connect a small conveyor to any of the five yellow ports. Leave the front face visible.
@@ -10,7 +12,7 @@ Try it in Creative
 Enable the item in a test world and search the G menu for Hax Inventory Manager. Connect the manager to a cargo container on the same grid. Confirm both inventories are reachable before adding sorting rules.
 
 Separate single-player prototype
-Scan connected cargo, review suggested bins and test one stack. Give two supply bins matching rules to balance stock. Set individual quotas for parts, ingots and suit supplies. The wide board shows shortages, activity and your task list. Managers on the same grid network share one sorter.
+Powered managers automatically sort connected cargo. Set a ship reserve and push surplus to an accepting base when docked. Give two supply bins matching rules to balance stock. Set individual quotas for parts, ingots and suit supplies. The wide board shows shortages, activity and your task list. Managers on the same grid network share one sorter.
 
 The local plugin is a separate test build. Subscribing installs the block content only. Test with spare cargo before running automation.
 

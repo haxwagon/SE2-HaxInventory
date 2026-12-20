@@ -30,7 +30,13 @@ internal static class ProfileSave
         feature.Postfix(typeof(GameEntitySerializer),"BuildWithEntity",typeof(ProfileSave),nameof(Load));
         feature.Postfix(typeof(CubeBlockComponent),"OnAddedToScene",typeof(ProfileSave),nameof(Added),args:Type.EmptyTypes);
     }
-    static void Added(CubeBlockComponent __instance){
+    static void Added(CubeBlockComponent __instance)
+    {
+        try { AddedCore(__instance); }
+        catch (Exception failure) { SE2Core.Feature.HookFailed(typeof(ProfileSave), nameof(Added), failure); }
+    }
+
+    static void AddedCore(CubeBlockComponent __instance){
         if(CargoScan.IsManager(__instance.Definition.Guid))
             pending.GetOrCreateValue(__instance.Entity.Scene).Enqueue(__instance.Entity);
     }
@@ -45,11 +51,23 @@ internal static class ProfileSave
         bool enabled=Enabled(entity);
         profiles.AddOrUpdate(entity,new(settings,NetworkProfile.Encode(settings,enabled),enabled));
     }
-    static void Save(Entity entity,EntityObjectBuilder eob){
+    static void Save(Entity entity,EntityObjectBuilder eob)
+    {
+        try { SaveCore(entity, eob); }
+        catch (Exception failure) { SE2Core.Feature.HookFailed(typeof(ProfileSave), nameof(Save), failure); }
+    }
+
+    static void SaveCore(Entity entity,EntityObjectBuilder eob){
         if(!profiles.TryGetValue(entity,out var copy)||!Matches(eob))return;
         eob.DebugName=NetworkProfile.Strip(eob.DebugName)+(Complete(eob)?copy.Payload:"");
     }
-    static void Load(EntityObjectBuilder builder,Entity __result){
+    static void Load(EntityObjectBuilder builder,Entity __result)
+    {
+        try { LoadCore(builder, __result); }
+        catch (Exception failure) { SE2Core.Feature.HookFailed(typeof(ProfileSave), nameof(Load), failure); }
+    }
+
+    static void LoadCore(EntityObjectBuilder builder,Entity __result){
         if(Matches(builder)){
             if(Complete(builder)&&NetworkProfile.Decode(builder.DebugName) is {} saved){
                 bool enabled=NetworkProfile.Enabled(builder.DebugName);

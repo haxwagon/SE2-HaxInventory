@@ -37,6 +37,12 @@ internal sealed partial class BlockSection
     }
     static void Watch(BlockControlsScreen __instance)
     {
+        try { WatchCore(__instance); }
+        catch (Exception failure) { SE2Core.Feature.HookFailed(typeof(BlockSection), nameof(Watch), failure); }
+    }
+
+    static void WatchCore(BlockControlsScreen __instance)
+    {
         if(__instance.DataContext is ControlPanelViewModel)
             Hosts.GetValue(__instance,v=>new BlockSection(v));
     }

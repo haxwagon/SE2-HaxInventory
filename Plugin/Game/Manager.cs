@@ -183,7 +183,7 @@ internal sealed class Manager(CubeBlockComponent anchor)
         var scan=new CargoScan(server,anchor,settings,started);
         if(panel!=null && now>=nextReport){
             nextReport=now+10000;
-            _=Rules.QueueReport(scan.Stores,scan.Moves,settings);
+            _=Rules.QueueReport(Log.Folder,scan.Stores,scan.Moves,settings);
         }
         if(link.Closed || link.Server!=Sessions.Server || server.IsUnloading ||
             request!=null && Volatile.Read(ref link.Active)!=panel || Environment.TickCount64-now>2000)

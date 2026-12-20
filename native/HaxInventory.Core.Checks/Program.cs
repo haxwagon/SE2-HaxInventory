@@ -224,10 +224,14 @@ Check(StorageGuide.Reconcile(watch,[supply,spare],(_,_,_)=>false)==watch,"closed
 var merged=StorageGuide.Join(watch,[B("Local/0","Reserve"),B("Local/1","Overflow")],
     [ManagerProfile.Tag(ManagerProfile.Tag(new(),"Local/0",min),"Local/1","[Ores]"),ManagerProfile.Tag(new(),"Local/1","[Components]")]);
 Check(merged.Containers["Local/0"]==min && merged.Containers["Local/1"]=="[Locked]","merged networks preserve reserves and protect conflicting roles");
-var previous=Rules.QueueReport([a], [], new());
-var final=Rules.QueueReport([a,b,c,B("z","</script><script>bad</script>")], sorted, new());
+var profilePath=Path.Combine(AppContext.BaseDirectory,"test-profile","HaxInventory");
+Directory.CreateDirectory(profilePath);
+File.WriteAllText(Path.Combine(profilePath,"HaxInventory.json"),"{}");
+Check(Rules.ReadProfile(profilePath).Targets.Count==0,"import from the chosen profile");
+var previous=Rules.QueueReport(profilePath,[a], [], new());
+var final=Rules.QueueReport(profilePath,[a,b,c,B("z","</script><script>bad</script>")], sorted, new());
 await Task.WhenAll(previous,final);
 Check(Rules.TakeReportError() == null, "write reports");
-var page = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "HaxInventory-report.html"));
+var page = File.ReadAllText(Path.Combine(profilePath, "HaxInventory-report.html"));
 Check(!page.Contains("<script>bad") && !page.Contains("id=\"snapshot\">null"), "safe report data");
 Console.WriteLine($"{checks} inventory checks passed");

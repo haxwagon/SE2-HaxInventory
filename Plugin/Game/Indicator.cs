@@ -39,22 +39,46 @@ internal static class Indicator
         f.Postfix(t,"DrawHUDMarkers",typeof(Indicator),nameof(Render));
         f.Prefix(typeof(Session),nameof(Session.RemoveEntityFromScene),typeof(Indicator),nameof(Unload),args:[typeof(Entity)]);
     });
-    static void Add(BlockRenderComponent __instance){
+    static void Add(BlockRenderComponent __instance)
+    {
+        try { AddCore(__instance); }
+        catch (Exception failure) { SE2Core.Feature.HookFailed(typeof(Indicator), nameof(Add), failure); }
+    }
+
+    static void AddCore(BlockRenderComponent __instance){
         if(__instance.Entity.TryGet<CubeBlockComponent>() is {} b && CargoScan.IsManager(b.Definition.Guid))
             lock(Gate)panels.Add(__instance.Entity);
     }
-    static void Remove(BlockRenderComponent __instance){
+    static void Remove(BlockRenderComponent __instance)
+    {
+        try { RemoveCore(__instance); }
+        catch (Exception failure) { SE2Core.Feature.HookFailed(typeof(Indicator), nameof(Remove), failure); }
+    }
+
+    static void RemoveCore(BlockRenderComponent __instance){
         lock(Gate){
             panels.Remove(__instance.Entity);
             if(visible.Remove(__instance.Entity,out var panel))panel.Dispose();
         }
     }
-    static void RemoveGrid(GridRenderComponent __instance){
+    static void RemoveGrid(GridRenderComponent __instance)
+    {
+        try { RemoveGridCore(__instance); }
+        catch (Exception failure) { SE2Core.Feature.HookFailed(typeof(Indicator), nameof(RemoveGrid), failure); }
+    }
+
+    static void RemoveGridCore(GridRenderComponent __instance){
         lock(Gate)foreach(var (entity,panel) in visible){
             if(panel.Root.Id.Equals(__instance.RenderRootEntity.Id)){panel.Dispose();visible.Remove(entity);}
         }
     }
-    static void Unload(Session __instance){
+    static void Unload(Session __instance)
+    {
+        try { UnloadCore(__instance); }
+        catch (Exception failure) { SE2Core.Feature.HookFailed(typeof(Indicator), nameof(Unload), failure); }
+    }
+
+    static void UnloadCore(Session __instance){
         if(!__instance.IsUnloading)return;
         lock(Gate)if(owner?.Client==__instance){
             Clear();
@@ -74,6 +98,12 @@ internal static class Indicator
         }catch(NoMatchingLocalPairingException){ /* Retry on the next heartbeat. */ }
     }
     static void Render(GPSMarkerRenderSessionComponent __instance)
+    {
+        try { RenderCore(__instance); }
+        catch (Exception failure) { SE2Core.Feature.HookFailed(typeof(Indicator), nameof(Render), failure); }
+    }
+
+    static void RenderCore(GPSMarkerRenderSessionComponent __instance)
     {
         lock(Gate){
             var link=Hooks.Current;

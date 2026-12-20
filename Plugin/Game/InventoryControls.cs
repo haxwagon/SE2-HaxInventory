@@ -40,7 +40,7 @@ internal sealed partial class BlockSection
         try{
             InventorySettings? profile=null;
             string error="";
-            try{profile=Rules.ReadProfile();}
+            try{profile=Rules.ReadProfile(SE2Core.Log.Folder);}
             catch(Exception e){error=e.Message;}
             // Detached panels are never read again. The server also verifies
             // the revision before committing this copy of the profile.
@@ -304,6 +304,7 @@ internal sealed partial class BlockSection
         var publish=Add(outputs,"Publish LCD",()=>Send(Order.Panel));
         var live=Add(outputs,"Live LCD",()=>Send(Order.Edit,"LCD"));
         Note(services,"Settings save with the manager. Enabled managers resume after loading. Optional profile import replaces settings and switches auto-craft off.");
+        Note(services,"Import and reports folder · "+SE2Core.Log.Folder);
         var import=Add(Row(services),"Import HaxInventory.json",()=>Send(Order.Import));
 
         Note(activity,"Board tasks",true);

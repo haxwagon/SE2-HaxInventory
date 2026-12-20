@@ -2,7 +2,7 @@
 
 **Space Engineers 2 · Single-player preview** · [Contribute](CONTRIBUTING.md) · [Report a problem](https://github.com/haxwagon/SE2-HaxInventory/issues) · [MIT license](LICENSE)
 
-[Print the quick guide](QuickGuide.html) · [Player guide](Workshop/PlayerGuide.md) · [Steam Workshop draft](Workshop/content-only.bbcode) · [Release checklist](Workshop/Checklist.md)
+[Print the quick guide](QuickGuide.html) · [Player guide](Workshop/PlayerGuide.md) · [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3859904996) · [Release checklist](Workshop/Checklist.md)
 
 [Feature roadmap and in-game acceptance checks](ROADMAP.md)
 
@@ -13,6 +13,14 @@ The [Mod SDK project](Mod/HaxInventory/HaxInventory.vrgproj) contains two convey
 [Front view](models/InventoryManager.png) · [Rear and underside](models/InventoryManager-ports.png) · [Blender model](models/blocks/InventoryManager/InventoryManager.blend)
 
 **Upgrading from the 2.5 m prototype?** Back up your world and use the previous build to empty and remove it first. The new block keeps the same ID but has a smaller footprint and different ports. It uses the small connector's 4,200 kg inventory in place of the 67,200 kg container.
+
+## Install with Pulsar
+
+1. Subscribe to the [HaxInventory blocks on Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3859904996). Wait for Steam to finish downloading them.
+2. Enable **HaxInventory** in Pulsar Modern once [the catalog submission](https://github.com/StarCpt/PluginHub-SE2/pull/66) is merged. Until then the Workshop download supplies the blocks alone. Developers can use the local build instructions in the README.
+3. Launch through Pulsar and activate the Workshop item under **Edit Settings → Mods** on a copy of your world. Leave any local copy of the same block project disabled. Pulsar supplies the plugin code, so leave off the `-plugins:` argument.
+
+If the plugin reports missing or incomplete blocks, check that Steam finished updating and the item is active in this world, then reload. No placed block is required for this check.
 
 ## Build and start
 
@@ -95,7 +103,7 @@ Set tags in the manager, use displayed container names or import a profile. The 
 
 Replace an item name with its GUID from the report to distinguish similarly named items. Use a dot for decimal quantities. Item-specific rules make a container special. Keep ordinary category tags on separate containers. An existing compatible stack can receive items even when every slot is occupied, provided there is enough mass capacity.
 
-While the manager panel is open, periodic scans write `HaxInventory-report.html` and `HaxInventory-report.json` beside the plugin. Dashboard changes take effect after import.
+While the manager panel is open, periodic scans write `HaxInventory-report.html` and `HaxInventory-report.json` in `%APPDATA%/SpaceEngineers2/HaxInventory/`. Save `HaxInventory.json` here to import it from Services. If you use `-appData`, look under that profile instead. Services shows the exact folder. Move any old profiles you want to keep out of the plugin build folder. Dashboard changes take effect after import.
 
 ## Compatibility with Isy's Inventory Manager
 

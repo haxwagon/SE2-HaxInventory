@@ -2,9 +2,17 @@
 
 Windows single-player prototype for Space Engineers 2 build 4.1.1.97. Back up your save before testing.
 
+## Install with Pulsar
+
+1. Subscribe to the [HaxInventory blocks on Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3859904996). Wait for Steam to finish downloading them.
+2. Enable **HaxInventory** in Pulsar Modern once [the catalog submission](https://github.com/StarCpt/PluginHub-SE2/pull/66) is merged. Until then the Workshop download supplies the blocks alone. Developers can use the local build instructions in the README.
+3. Launch through Pulsar and activate the Workshop item under **Edit Settings → Mods** on a copy of your world. Leave any local copy of the same block project disabled. Pulsar supplies the plugin code, so leave off the `-plugins:` argument.
+
+If the plugin reports missing or incomplete blocks, check that Steam finished updating and the item is active in this world, then reload. No placed block is required for this check.
+
 ## First transfer
 
-1. Enable HaxInventory in a Creative test world and launch with the companion plugin. Both blocks work as conveyor storage with SDK content alone. The panel controls, activity lights, live board and automation require the plugin.
+1. Enable HaxInventory in a Creative test world and launch with the companion plugin. Both blocks work as conveyor storage with Workshop content alone. The panel controls, activity lights, live board and automation require the plugin.
 2. In **G**, find **Hax Inventory Manager**. Pick the 50 cm cube or **Hax Inventory Board** (1.5 × 1 × 0.5 m). Both have small ports on the rear, top, bottom, left and right. Connecting several sides joins those conveyor runs.
 3. Finish construction on a powered grid you own. Connect two cargo containers. The manager checks cargo and conveyor routes every two seconds even when its Control Panel is closed. It moves up to one physical stack per pass.
 4. Open **Grid → Control Panel** and select the manager. Under **Storage**, give one bin **Ores** and the other **Ores + Ingots**, both at **Normal** priority. Choose **Apply rules** for each.
