@@ -40,6 +40,7 @@ internal sealed partial class CargoScan
         ManagerId,BoardId
     ];
     readonly Session server;
+    readonly ItemChoice[] catalog;
     internal readonly InventorySettings Settings;
     readonly Stopwatch clock=new();
     internal readonly CubeGridComponent Grid;
@@ -104,9 +105,10 @@ internal sealed partial class CargoScan
         return actor.IsValid() && permissions?.IsOwner(grid.Entity,actor)==true;
     }
 
-    internal CargoScan(Session session,CubeBlockComponent anchor,InventorySettings settings,Func<CubeBlockComponent,long> started)
+    internal CargoScan(Session session,CubeBlockComponent anchor,InventorySettings settings,Func<CubeBlockComponent,long> started,ItemChoice[] catalog)
     {
         server=session;
+        this.catalog=catalog;
         Anchor=anchor;
         if(Unavailable(server,anchor) is {} problem)throw new InvalidDataException(problem);
         Grid=anchor.Grid;
@@ -136,17 +138,17 @@ internal sealed partial class CargoScan
         {
             CheckBudget();
             if(!Eligible(inventory,out var block))continue;
-            var store=Snapshot(inventory,block);
+            var store=Snapshot(inventory,block,managed:!Cargo.Contains(block.Definition.Guid));
             if(guests.ContainsKey(inventory))
                 store=store with {Id="Dock/"+store.Id,CanSend=false};
             if(!bins.TryAdd(store.Id,(inventory,store)))throw new InvalidDataException("Duplicate storage location.");
-            if(bins.Count>64)throw new InvalidDataException("Inventory scan exceeded 64 cargo containers.");
+            if(bins.Count>256)throw new InvalidDataException("Inventory scan exceeded 256 inventories.");
         }
         Stores=bins.Values.Where(b=>!guests.ContainsKey(b.Inventory)).Select(b=>b.Store).OrderBy(b=>b.Id,StringComparer.Ordinal).ToArray();
         var converterStock=new List<Store>();
         foreach(var inv in seen){
             CheckBudget();
-            if(!Alive(server,inv) || inv.Entity.TryGet<ItemConverterComponent>() is not {} converter ||
+            if(Tracked(inv) || !Alive(server,inv) || inv.Entity.TryGet<ItemConverterComponent>() is not {} converter ||
                 inv!=converter.InputInventory && inv!=converter.OutputInventory ||
                 inv.Entity.TryGet<FunctionalBlockComponent>() is not {} machine || machine.Grid!=Grid || !Valid(server,machine))continue;
             converterStock.Add(Snapshot(inv,machine) with {Name="",CanReceive=false,CanSend=false});
@@ -174,7 +176,8 @@ internal sealed partial class CargoScan
         if(!Alive(server,inventory) || inventory.ConveyorSystem is not { } network ||
             !Alive(server,network) || network.Entity!=(guests.TryGetValue(inventory,out var other)?other.Grid:Grid).Entity || !network.IsInventoryRegistered(inventory))return false;
         var b=inventory.Entity.TryGet<CubeBlockComponent>();
-        if(b==null || !Valid(server,b) || b.Grid.Entity!=network.Entity || !Cargo.Contains(b.Definition.Guid) ||
+        if(b==null || !Valid(server,b) || b.Grid.Entity!=network.Entity ||
+            (b.Grid!=Grid && !Cargo.Contains(b.Definition.Guid)) ||
             !b.Entity.Components.OfType<FunctionalBlockComponent>().Any(f=>f.Functional) ||
             !b.Entity.Components.OfType<BlockPermissionsComponent>().Any())return false;
         block=b;
@@ -194,7 +197,7 @@ internal sealed partial class CargoScan
         _ => "Other"
     };
 
-    Store Snapshot(InventoryComponent inventory,CubeBlockComponent block)
+    Store Snapshot(InventoryComponent inventory,CubeBlockComponent block,bool managed=false)
     {
         var items=new Dictionary<string,StackItem>();
         foreach(var stack in inventory.Items)
@@ -210,13 +213,18 @@ internal sealed partial class CargoScan
         }
         var mass=inventory.Mass;
         var label=block.Entity.Components.OfType<FunctionalBlockComponent>().First().DisplayName.EvaluateText();
+        string entityName=label;
+        if(managed && inventory.Definition.InventoryName is {} title){
+            var display=title.EvaluateText(x=>x=="Entity"?label:null);
+            if(!string.IsNullOrWhiteSpace(display))label=display.Contains(label,StringComparison.Ordinal)?display:label+" · "+display;
+        }
         var store=new Store(Id(block),label,Math.Max(0,(decimal)mass.Max-(decimal)mass.Current),decimal.MaxValue,
             items.Values.ToArray(),true,HasSlot(inventory) || items.Keys.Any(id=>definitions[id].IsStackable),
             (decimal)mass.Max,IsManager(block.Definition.Guid),label);
         var profile=Settings;
         if(block.Grid!=Grid)profile=guests[inventory].Profile;
         var local=LocalId(block);
-        // Read legacy grid-name profiles, but keep new rules stable across a rename.
+        if(managed)return Managed(inventory,block,local,store,entityName);
         var ruleKey=!profile.Containers.ContainsKey(local) && profile.Containers.ContainsKey(store.Id)?store.Id:local;
         return profile.Apply(store with {Id=ruleKey}) with {Id=block.Grid==Grid?local:store.Id};
     }
@@ -235,6 +243,8 @@ internal sealed partial class CargoScan
     {
         foreach(var bin in Stores){
             var inv=bins[bin.Id].Inventory;
+            // A machine may associate each stack with a separate job.
+            if(bin.Port!=null)continue;
             if(!Endpoint(inv) || StackSlots.Duplicate(bin.Name,inv.Items.Length,i=>Slot(inv,i)) is not {} pair)continue;
             var source=inv.Items[pair.Source];
             var def=source.Definition;
@@ -261,7 +271,10 @@ internal sealed partial class CargoScan
             !a.Store.CanSend || !b.Store.CanReceive || !definitions.TryGetValue(item,out var def) ||
             !def.CanFitInventoryFilter(b.Inventory) || Slots(a.Inventory,b.Inventory,def)==null)return false;
         CheckBudget();
+        if(a.Store.Port?.Supplies(item)==false || b.Store.Port?.Accepts(item)==false ||
+           !Permitted(a.Inventory,def,true) || !Permitted(b.Inventory,def,false))return false;
         if(guests.ContainsKey(a.Inventory) || guests.ContainsKey(b.Inventory)){
+            if(a.Store.Port!=null || b.Store.Port!=null)return false;
             var key=(from,to,item);
             if(!guestRoutes.TryGetValue(key,out bool ok)){
                 if(guestRoutes.Count>=128)throw new InvalidDataException("Dock route budget exceeded.");
@@ -331,7 +344,7 @@ internal sealed partial class CargoScan
         guests.All(kv=>before.guests.TryGetValue(kv.Key,out var path) && kv.Value==path) &&
         bins.Count==before.bins.Count && bins.All(kv=>
             before.bins.TryGetValue(kv.Key,out var other) && ReferenceEquals(other.Inventory,kv.Value.Inventory) &&
-            other.Store.Name==kv.Value.Store.Name);
+            other.Store.Name==kv.Value.Store.Name && other.Store.BlockTags==kv.Value.Store.BlockTags && other.Store.PolicyIssue==kv.Value.Store.PolicyIssue);
 
     internal string Describe(Move move)
     {

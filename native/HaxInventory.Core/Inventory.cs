@@ -5,7 +5,8 @@ public sealed record StackItem(string ItemId, string Name, string Category, deci
     decimal UnitMass, decimal UnitVolume = 0, bool Integral = true);
 public sealed record Store(string Id, string Name, decimal FreeMass, decimal FreeVolume,
     IReadOnlyList<StackItem> Items, bool CanSend = true, bool CanReceive = true,
-    decimal Capacity = 0, bool IsManager = false, string? DisplayName = null);
+    decimal Capacity = 0, bool IsManager = false, string? DisplayName = null, LogisticsPort? Port = null,
+    string BlockTags = "", int Slot = 0, string? PolicyIssue = null);
 public sealed record Move(string From, string To, string ItemId, decimal Quantity, string Reason);
 public sealed record Stock(string ItemId, string Name, string Category, decimal Quantity);
 

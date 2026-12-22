@@ -180,7 +180,7 @@ internal sealed class Manager(CubeBlockComponent anchor)
             settings=ProfileSave.Read(anchor.Entity)??settings;
             nextCraft=now+10000;
         }
-        var scan=new CargoScan(server,anchor,settings,started);
+        var scan=new CargoScan(server,anchor,settings,started,catalog);
         if(panel!=null && now>=nextReport){
             nextReport=now+10000;
             _=Rules.QueueReport(Log.Folder,scan.Stores,scan.Moves,settings);
@@ -212,6 +212,8 @@ internal sealed class Manager(CubeBlockComponent anchor)
         if(request?.Order==Order.Assign){
             foreach(var (id,rule) in scan.Suggestions)proposed=ManagerProfile.Tag(proposed,id,rule);
         }else if(request?.Order is Order.Tags or Order.Target or Order.AutoCraft or Order.Import or Order.Edit){
+            if(request.Order==Order.Tags && stores.FirstOrDefault(b=>b.Id==request.Key)?.Port?.Error(request.Value,catalog) is {} issue)
+                throw new InvalidDataException(issue);
             proposed=request.Order switch{
                 Order.Tags when !request.Key.StartsWith("Dock/",StringComparison.Ordinal) && stores.Any(s=>s.Id==request.Key)=>ManagerProfile.Tag(settings,request.Key,request.Value),
                 Order.Edit=>ManagerProfile.Edit(settings,request.Key,request.Value),
@@ -231,7 +233,7 @@ internal sealed class Manager(CubeBlockComponent anchor)
                 settings=proposed;
                 production.Reset();
                 control=Interlocked.Increment(ref sequence);
-                scan=new CargoScan(server,anchor,settings,started);
+                scan=new CargoScan(server,anchor,settings,started,catalog);
                 selected=scan;stores=scan.Stores;stock=scan.Stock;
             }
             // Never dispatch a move computed before a topology or policy change.

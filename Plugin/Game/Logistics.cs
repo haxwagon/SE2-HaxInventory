@@ -192,14 +192,17 @@ internal sealed partial class CargoScan
                 role="[Ores]";
             }
             else continue;
+            // An explicit user rule on the machine always supersedes bulk servicing.
+            if(bins.Values.Any(x=>x.Inventory==inv && x.Store.Name.Length>0))continue;
             var bin=Snapshot(inv,block);
             if(bin.Name.Contains("!manual",StringComparison.OrdinalIgnoreCase))continue;
             machines.Add(inv);
-            bins.Add(bin.Id,(inv,bin with {Name=bin.Name+" [Hidden] "+role,CanSend=false}));
+            var service=bin with {Id="Service/"+bin.Id,Name=bin.Name+" [Hidden] "+role,CanSend=false};
+            bins.Add(service.Id,(inv,service));
         }
     }
     Move? ServiceMove()=>machines.Count==0?null:StorageGuide.Supply(Stores,
-        bins.Values.Where(b=>machines.Contains(b.Inventory)).Select(b=>b.Store),CanRoute);
+        bins.Values.Where(b=>b.Store.Id.StartsWith("Service/",StringComparison.Ordinal)).Select(b=>b.Store),CanRoute);
 
     bool Endpoint(InventoryComponent inv)=>machines.Contains(inv)?
         Alive(server,inv) && inv.Entity.TryGet<CubeBlockComponent>() is {} b && b.Grid==Grid && Valid(server,b)

@@ -74,6 +74,7 @@ internal sealed class ProductionAdapter
 
         void Count(InventoryComponent inventory)
         {
+            if(scan.Tracked(inventory))return;
             foreach (var stack in inventory.Items)
             {
                 if (++stacks > 1024) throw new InvalidDataException("Production exceeds 1024 stacks.");

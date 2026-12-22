@@ -138,7 +138,7 @@ internal sealed partial class BlockSection
             return child;
         }
         string ItemLabel(string key)=>displayed?.Catalog?.FirstOrDefault(c=>c.Id==key || c.Key==key)?.Label??key;
-        Action<string> ItemPicker(StackPanel parent,Action<string> select){
+        Action<string> ItemPicker(StackPanel parent,Action<string> select,Func<ItemChoice,bool>? include=null){
             var pane=new StackPanel{IsVisible=false,Spacing=4};
             var open=Add(Row(parent),"Select item",()=>pane.IsVisible=!pane.IsVisible);
             parent.Children.Add(pane);
@@ -151,8 +151,13 @@ internal sealed partial class BlockSection
             string category="All";
             int offset=0;
             const int size=7;
+            var categories=new List<(string Key,Button Button)>();
             void Choose(string key){
-                open.Content=ItemLabel(key);
+                open.Content=key==""?"Select item":ItemLabel(key);
+                if(key==""){
+                    offset=0;category="All";search.Text="";
+                    foreach(var option in categories)Mark(option.Button,option.Key=="All");
+                }
                 pane.IsVisible=false;
                 select(key);
             }
@@ -160,11 +165,14 @@ internal sealed partial class BlockSection
                 if(displayed?.Catalog is not {} catalog)return;
                 list.Children.Clear();
                 paging.Children.Clear();
-                var results=ItemChoice.Find(catalog,search.Text,category);
+                var options=include==null?catalog:catalog.Where(include).ToArray();
+                foreach(var option in categories)
+                    option.Button.IsVisible=option.Key=="All" || options.Any(c=>c.Category==option.Key);
+                var results=ItemChoice.Find(options,search.Text,category);
                 if(offset>=results.Length)offset=0;
                 if(results.Length==0)Note(list,"No matches. Try another category or search.");
                 foreach(var result in results.Skip(offset).Take(size)){
-                    var choice=Add(Row(list),result.Label,()=>Choose(result.Key));
+                    var choice=Add(Row(list),result.Label,()=>Choose(include==null?result.Key:result.Id));
                     choice.HorizontalContentAlignment=HorizontalAlignment.Left;
                 }
                 if(results.Length>size){
@@ -173,7 +181,6 @@ internal sealed partial class BlockSection
                     Add(paging,"Next",()=>{offset+=size;RefreshList();}).IsEnabled=offset+size<results.Length;
                 }
             }
-            var categories=new List<(string Key,Button Button)>();
             foreach(string key in new[]{"All","Ore","Ingot","Component","Consumable","Tool","Ammo","Bottle","Other"}){
                 var filter=Add(filters,key,()=>{
                     category=key;offset=0;
@@ -190,9 +197,22 @@ internal sealed partial class BlockSection
         var picker=Row(bins);
         int index=0;
         string? currentId=null;
+        Store? selectedBin=null;
+        var browser=new StackPanel{Spacing=3,IsVisible=false};
+        bins.Children.Add(browser);
+        var findBin=Input("Filter by name or location",275,100);
+        browser.Children.Add(findBin);
+        var groups=Row(browser);
+        var matches=new StackPanel{Spacing=1};
+        browser.Children.Add(matches);
+        var more=Row(browser);
+        int pageOffset=0;
+        string group="All";
         var info=Note(bins);
         var editor=new StackPanel{Spacing=5};
         bins.Children.Add(editor);
+        var source=Note(editor);
+        var restore=Add(Row(editor),"Use block rules",()=>{if(currentId!=null)Send(Order.Tags,currentId,"");});
         var draft=Note(editor);
         var toggles=new List<(string Tag,Button Button)>();
         var ranks=new List<(string Tag,Button Button)>();
@@ -203,28 +223,82 @@ internal sealed partial class BlockSection
             foreach(var (tag,button) in ranks)Mark(button,tag.Length==0?
                 !System.Text.RegularExpressions.Regex.IsMatch(text,@"\[[Pp]\d+\]"):text.Contains(tag,StringComparison.OrdinalIgnoreCase));
         }
+        string Summary(string text)=>selectedBin?.Port!=null && string.IsNullOrWhiteSpace(text)
+            ?selectedBin.Port.OpenOutput?"Matching destinations may collect items.":"Choose an item to add a rule."
+            :StorageGuide.Describe(text,ItemLabel);
         void Draft(string text){
             tags.Text=text;Highlight(text);
-            draft.Text=StorageGuide.Describe(text);
+            draft.Text=Summary(text);
             error.Text="";
         }
+        Action<Store>? setup=null;
         void SelectBin(int delta,bool preserve=false){
             if(displayed is not {} state || state.Stores.Count==0){
-                choose.Text="Waiting for connected storage…";currentId=null;info.Text="";Draft("");return;
+                choose.Text="Waiting for connected storage…";currentId=null;selectedBin=null;browser.IsVisible=false;info.Text="";Draft("");return;
             }
             int count=state.Stores.Count;
             int saved=state.Stores.ToList().FindIndex(b=>b.Id==currentId);
             index=((saved<0?index:saved)+count+delta)%count;
             var bin=state.Stores[index];
+            bool changedBin=bin.Id!=currentId || bin.BlockTags!=selectedBin?.BlockTags;
+            selectedBin=bin;
             currentId=bin.Id;
             var name=bin.DisplayName??bin.Name;
             choose.Text=$"{index+1} / {count}    {StorageGuide.Label(bin)}";
-            info.Text=$"{bin.FreeMass:N0} kg free    ·    {bin.Items.Count} item types";
-            if(!preserve || saved<0)Draft(state.Settings.Containers.GetValueOrDefault(bin.Id,state.Settings.Containers.GetValueOrDefault(name,"")));
+            var port=bin.Port;
+            info.Text=$"{port?.Role??"Cargo"}   ·   {bin.FreeMass:N1} kg free   ·   {bin.Items.Count} item types"+
+                (bin.Items.Count==0?"":"\n"+string.Join("   ·   ",bin.Items.Take(4).Select(i=>$"{i.Name} {i.Quantity:0.##}")))+
+                (port?.SingleStack==true && bin.Items.Count>0?"\nSingle slot. Empty it before changing items.":"");
+            bool overridden=state.Settings.Containers.ContainsKey(bin.Id);
+            restore.IsVisible=port!=null && overridden && bin.BlockTags.Length!=0;
+            source.IsVisible=port!=null;
+            var origin=bin.BlockTags=="[Locked]"?"Locked by block name":overridden?"Manager override":
+                bin.BlockTags.Length>0?"Block name":port?.OpenOutput==true?"Available output":"No rule · protected";
+            source.Text=(bin.Slot>0?$"Slot #{bin.Slot}   ·   ":"")+origin+
+                (overridden && bin.BlockTags.Length>0?"\nBlock rule   "+StorageGuide.Describe(bin.BlockTags,ItemLabel):"");
+            if(bin.PolicyIssue!=null)source.Text+="\nTransfers paused · "+bin.PolicyIssue;
+            if(changedBin)setup?.Invoke(bin);
+            if(changedBin || !preserve || saved<0)Draft(port!=null?bin.Name:state.Settings.Containers.GetValueOrDefault(bin.Id,state.Settings.Containers.GetValueOrDefault(name,"")));
         }
+        void ListBins(){
+            if(displayed==null || !browser.IsVisible)return;
+            matches.Children.Clear();more.Children.Clear();
+            var filtered=displayed.Stores.Where(b=>(group=="All" || (b.Port?.Role??"Cargo")==group) &&
+                StorageGuide.Label(b).Contains(findBin.Text??"",StringComparison.OrdinalIgnoreCase))
+                .OrderBy(StorageGuide.Label,StringComparer.OrdinalIgnoreCase).ToArray();
+            const int size=7;
+            if(pageOffset>=filtered.Length)pageOffset=0;
+            foreach(var b in filtered.Skip(pageOffset).Take(size)){
+                var button=Add(Row(matches),StorageGuide.Label(b),()=>{
+                    if(displayed?.Stores.Any(s=>s.Id==b.Id)!=true){ListBins();return;}
+                    browser.IsVisible=false;
+                    currentId=null;
+                    index=displayed.Stores.ToList().FindIndex(s=>s.Id==b.Id);
+                    SelectBin(0);
+                });
+                button.Content=new TextBlock{Text=StorageGuide.Label(b),MaxWidth=320,TextWrapping=TextWrapping.Wrap};
+                Mark(button,b.Id==currentId);
+            }
+            if(filtered.Length==0)Note(matches,"No connected inventories match.");
+            if(filtered.Length>size){
+                Add(more,"Back",()=>{pageOffset-=size;ListBins();}).IsEnabled=pageOffset>0;
+                Note(more,$"{pageOffset/size+1} / {(filtered.Length+size-1)/size}");
+                Add(more,"More",()=>{pageOffset+=size;ListBins();}).IsEnabled=pageOffset+size<filtered.Length;
+            }
+        }
+        foreach(var key in new[]{"All","Cargo","Input","Output","Machine","Storage","Protected"}){
+            var option=Add(groups,key,()=>{
+                group=key;pageOffset=0;
+                foreach(var b in groups.Children.OfType<Button>())Mark(b,b.Content?.ToString()==key);
+                ListBins();
+            });
+            Mark(option,key=="All");
+        }
+        findBin.TextChanged+=(_,_)=>{pageOffset=0;ListBins();};
+        Add(picker,"Find inventory",()=>{browser.IsVisible=!browser.IsVisible;ListBins();});
         Add(picker,"Previous",()=>SelectBin(-1));
         Add(picker,"Next",()=>SelectBin(1));
-        Note(editor,"Equal-priority bins share each matching item evenly.");
+        var roleHint=Note(editor,"Equal-priority bins share each matching item evenly.");
         void Toggle(string tag){
             var text=tags.Text??"";
             var token="["+tag+"]";
@@ -237,6 +311,8 @@ internal sealed partial class BlockSection
                 if((tags.Text??"").Contains('=')){error.Text="Clear the loadout first or use another container.";return;}
                 Toggle(role);
             })));
+        var collect=Add(Row(editor),"Collect compatible items",()=>Toggle("Collect"));
+        toggles.Add(("Collect",collect));
         var flags=Row(editor);
         foreach(string flag in new[]{"Locked","Hidden"})toggles.Add((flag,Add(flags,flag,()=>Toggle(flag))));
         Add(flags,"Clear",()=>Draft(""));
@@ -245,23 +321,75 @@ internal sealed partial class BlockSection
         var rank=Row(editor);
         foreach(var pair in new[]{("First","[P1]"),("Normal",""),("Last","[P9999]")})
             ranks.Add((pair.Item2,Add(rank,pair.Item1,()=>Draft((System.Text.RegularExpressions.Regex.Replace(tags.Text??"",@"\[[Pp]\d+\]","")+" "+pair.Item2).Trim()))));
-        var reserves=Section(editor,"Loadout");
-        Note(reserves,"Use a dedicated bin. Keep returns excess, Minimum keeps extras, Limit only sends excess and All collects the rest.");
+        var reserves=new StackPanel{Spacing=4};
+        editor.Children.Add(reserves);
+        Note(reserves,"Item rules",true);
+        var tip=Note(reserves);
+        var direction=Note(reserves);
         string? reserveItem=null;
-        ItemPicker(reserves,key=>reserveItem=key);
         var qty=Input("Amount",112,16);
-        reserves.Children.Add(qty);
+        var modes=new Dictionary<string,Button>();
+        var amountRow=new WrapPanel();
+        var pickReserve=ItemPicker(reserves,key=>{
+            reserveItem=key.Length==0?null:key;
+            var port=selectedBin?.Port;
+            bool receive=port==null || port.Accepts(key);
+            bool send=port==null || port.Supplies(key);
+            direction.Text=reserveItem==null?"":(receive,send) switch{
+                (true,false)=>"Input · choose an amount and Minimum to refill.",
+                (false,true)=>"Output · Export releases all. Limit leaves the amount you choose.",
+                _=>"Minimum keeps extras. Keep returns surplus. All gathers leftovers."
+            };
+            foreach(var (mode,button) in modes){
+                button.IsVisible=mode switch{
+                    "Minimum" or "All"=>receive,
+                    "Export" or "Limit"=>send,
+                    "Keep"=>send && receive,
+                    _=>true
+                };
+                button.IsVisible &= reserveItem!=null;
+            }
+            amountRow.IsVisible=reserveItem!=null && (receive || send);
+        },c=>selectedBin?.Port is not {} p || p.Accepts(c.Id) || p.Supplies(c.Id));
+        amountRow.Children.Add(qty);
+        foreach(var preset in new[]{"1","5","10","25","50","100"})Add(amountRow,preset,()=>qty.Text=preset);
+        reserves.Children.Add(amountRow);
         var loadout=Row(reserves);
-        foreach(var mode in new[]{"Keep","Minimum","Limit","All","Remove"})
-            Add(loadout,mode,()=>{
-                if(reserveItem==null){error.Text="Select an item first.";return;}
-                try{Draft(StorageGuide.Loadout(tags.Text??"",reserveItem,qty.Text??"",mode));}
+        foreach(var mode in new[]{"Minimum","Keep","Limit","All","Export","Remove"})
+            modes[mode]=Add(loadout,mode,()=>{
+                if(reserveItem==null || displayed?.Catalog is not {} catalog){error.Text="Select an item first.";return;}
+                var choice=catalog.First(c=>c.Id==reserveItem);
+                try{
+                    var text=tags.Text??"";
+                    // Replace an older display-name rule when moving to a stable item ID.
+                    if(choice.Key!=choice.Id)text=StorageGuide.Loadout(text,choice.Key,"","Remove");
+                    text=StorageGuide.Loadout(text,reserveItem,qty.Text??"",mode);
+                    if(selectedBin?.Port?.Error(text,catalog) is {} issue){error.Text=issue;return;}
+                    Draft(text);
+                }
                 catch(InvalidDataException ex){error.Text=ex.Message;}
             });
+        setup=bin=>{
+            var port=bin.Port;
+            roleHint.IsVisible=roles.IsVisible=port==null;
+            collect.IsVisible=port?.CanCollect==true;
+            tip.Text=port switch{
+                {Inbound:false,Outbound:false}=>"Automatic transfers are disabled for this inventory.",
+                {OutputOnly:true,OpenOutput:true}=>"Available to matching destinations. Lock to hold everything here.",
+                {OutputOnly:true}=>"Export releases a product to matching destinations. Limit keeps a reserve.",
+                {Outbound:false}=>"Minimum tops up this input. All collects every available unit.",
+                {CanCollect:true}=>"Collect compatible items stores leftovers here and supplies other minimums.",
+                {}=>"Minimum supplies an ingredient. Export releases a product. Other items stay here.",
+                _=>"Use a dedicated bin. Minimum tops up. Keep returns extras. Limit sends surplus. All collects leftovers."
+            };
+            pickReserve("");
+            qty.Text="1";
+        };
+        Note(reserves,"Choose an item, then a rule. Apply rules saves this inventory.");
         var advanced=Section(editor,"Advanced tags");
         advanced.Children.Add(tags);
-        Note(advanced,"Example   [Ores] [P1]. Tags in the container name also apply.");
-        tags.TextChanged+=(_,_)=>{var text=tags.Text??"";draft.Text=StorageGuide.Describe(text);Highlight(text);};
+        Note(advanced,"Cargo accepts [Ores] [P1]. Equipment names can carry [Ice=10M]. Use [#1 Item=1M] for a numbered slot.");
+        tags.TextChanged+=(_,_)=>{var text=tags.Text??"";draft.Text=Summary(text);Highlight(text);};
         var save=Add(Row(editor),"Apply rules",()=>{if(currentId!=null)Send(Order.Tags,currentId,tags.Text??"");});
         Mark(save,true);
         Note(production,"Stock to keep on this network",true);
@@ -392,6 +520,7 @@ internal sealed partial class BlockSection
                 var counts=InventoryReport.Count(state.Stock??state.Stores);
                 stock.Text=counts.Count==0?"No stock detected.":string.Join("\n",counts.Select(s=>$"{s.Name}    {s.Quantity:0.##}"));
                 SelectBin(0,previous?.Settings==state.Settings);
+                if(browser.IsVisible && (previous==null || !previous.Stores.Select(s=>s.Id).SequenceEqual(state.Stores.Select(s=>s.Id))))ListBins();
 
             }
         };

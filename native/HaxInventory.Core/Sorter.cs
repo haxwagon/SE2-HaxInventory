@@ -12,17 +12,20 @@ public static class Sorter
             .ToDictionary(g => g.Key, g => g.Sum(i => i.Quantity));
 
         public decimal Amount(StackItem item) => Stock.GetValueOrDefault(item.ItemId);
-        public decimal Available(StackItem item)
+        public Quota? Rule(StackItem item)=>Policy.For(item) ?? (Policy.Collect && Store.Port?.CanCollect==true && Store.Port.Accepts(item.ItemId)?new Quota(0,'A'):null);
+        public decimal Available(StackItem item,bool finite=false)
         {
-            if (!Store.CanSend || Policy.Locked) return 0;
+            if (!Store.CanSend || Policy.Locked || Store.Port?.Supplies(item.ItemId)==false) return 0;
             var have = Amount(item);
             if (!Policy.Special) return have;
-            var q = Policy.For(item);
+            var q = Rule(item);
+            if (finite && q?.Mode=='A') return have;
             return q is { Mode: '=' or 'L' } ? Math.Max(0, have - q.Amount) : 0;
         }
         public decimal Room(StackItem item)
         {
-            if (!Store.CanReceive || Policy.Locked) return 0;
+            if (!Store.CanReceive || Policy.Locked || Store.Port?.Accepts(item.ItemId)==false ||
+                Store.Port?.SingleStack==true && Stock.Any(p=>p.Value>0 && p.Key!=item.ItemId)) return 0;
             static decimal Fits(decimal free, decimal unit) =>
                 unit == 0 || free == decimal.MaxValue || (unit < 1 && free >= decimal.MaxValue * unit)
                     ? decimal.MaxValue : free / unit;
@@ -59,10 +62,10 @@ public static class Sorter
             items.Add(item);
         }
 
-        bool Transfer(Bin from, Bin to, StackItem item, decimal wanted, string reason)
+        bool Transfer(Bin from, Bin to, StackItem item, decimal wanted, string reason,bool finite=false)
         {
             if (from == to || result.Count >= maxMoves) return false;
-            decimal units = Math.Min(wanted, Math.Min(from.Available(item), to.Room(item)));
+            decimal units = Math.Min(wanted, Math.Min(from.Available(item,finite), to.Room(item)));
             units = item.Integral ? decimal.Truncate(units) : decimal.Round(units, 6, MidpointRounding.ToZero);
             if (units <= 0 || !canRoute(from.Store.Id, to.Store.Id, item.ItemId)) return false;
             from.Change(item, -units);
@@ -76,13 +79,13 @@ public static class Sorter
         foreach (var dest in bins.Where(b => b.Policy.Special && !b.Policy.Locked && b.Store.CanReceive))
         foreach (var item in items)
         {
-            var quota = dest.Policy.For(item);
+            var quota = dest.Rule(item);
             if (quota is null || quota.Mode == 'L' || (quota.Mode == 'A') != all) continue;
             foreach (var source in bins.Reverse().OrderBy(b => b.Policy.Accepts(item.Category)))
             {
                 var missing = all ? decimal.MaxValue : quota.Amount - dest.Amount(item);
                 if (missing <= 0 || dest.Room(item) <= 0) break;
-                Transfer(source, dest, item, missing, "Loadout");
+                Transfer(source, dest, item, missing, "Loadout",!all);
                 if (result.Count >= maxMoves) return result;
             }
         }

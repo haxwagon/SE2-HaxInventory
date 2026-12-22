@@ -54,13 +54,45 @@ The **On** or **Off** button shows this manager’s current state. Click to chan
 
 **Targets** sets the desired total across the network. Choose an item, enter a quantity and select **Set target**. Set zero to remove a target. You can track up to 64 items. Try a target of 20 Medikits, 10 Oxygen Recharges, 10 Suit Batteries or 5 Jetpack Fuel Tanks. Use **Select item** to filter the game catalog by category or search. Choose **Consumable** to find supplies even when there are none in storage.
 
-**Storage** controls one container. Select a separate bin, open **Loadout → Select item**, choose an item, enter an amount, choose a mode and select **Apply rules**. A loadout moves existing stock. Add a network target if you want it replenished through production.
+**Storage** controls one container. Use **Find inventory**, select a bin, then use **Item rules → Select item**. Choose a quantity preset or enter an amount, choose a mode and select **Apply rules**. A loadout moves existing stock. Add a network target if you want it replenished through production.
 
 - **Keep** fills to the requested amount and returns surplus to eligible storage.
 - **Minimum** fills a reserve and leaves extra units there.
 - **Limit** sends out excess without requesting more.
-- **All** collects available units after finite loadouts.
+- **All** collects available units after finite loadouts. It can later supply a specific minimum or exact request when the bin permits exports.
+- **Export** releases this item to matching destinations. The item stays here if there is nowhere to send it.
 - **Remove** clears that item rule. Unlisted items in a loadout stay put.
+
+## Equipment on the conveyor network
+
+**Storage → Find inventory** lists reachable inventories on your own grid. Filter by role or search by block name. A machine with several inventory slots has separate entries. The panel shows current contents, the rule source and any conflict. Only actions that fit the selected item and direction are available. New machines are protected by default. An explicitly advertised output can supply a matching destination immediately. Configured fuel and refinery services still work on eligible inputs without an individual rule.
+
+For a mill, select a raw material and **Minimum** 4, then select its finished product and **Export**. Choose **Apply rules** once. Set up a destination with **All** for that product or a machine that consumes it with **Minimum**. A participating storage block can use **Collect compatible items** to catch leftovers in its declared item set. Other equipment can request finite amounts from that store. The manager moves physical items and leaves the work queue to the machine. Equipment stays out of automatic bin assignment, stack consolidation and dock exchange.
+
+### Rules that travel with a block
+
+You can configure the entire network with the manager's buttons. Those settings live in the manager profile. For a portable default, put optional tags in the equipment's **Control Panel name**. Use exact item names in your game language. The guided picker saves stable IDs.
+
+| Example block name | Result |
+| --- | --- |
+| `Pump [Ice=10M]` | Maintain at least 10 units of ice. |
+| `Mill [Sun wheat=4M] [Flour=0L]` | Refill wheat and release flour to matching destinations. |
+| `Rack [#2 Orbit tomato cartridge=1M]` | Top up slot 2 only. The panel shows the slot number. |
+| `Locker [Collect]` | Collect compatible items if the block advertises storage. |
+| `Rack [#2 Locked]` | Protect slot 2. Use `[Locked]` or `!manual` to protect the entire machine. |
+
+A multi-inventory block ignores item tags without a slot number. **Apply rules** saves an override per inventory. **Use block rules** removes that override. A lock on the equipment takes priority. Confirm a block's slot number before typing its tag. Applying a rule does not rename equipment. Keep a free destination and enough mass capacity at both ends. If a single-stack feed already contains a different variety, empty it before switching.
+
+### Optional integration for other plugins
+
+Native inventory names, stockpiling permissions and whitelists supply the baseline. No other plugin is required. Mixed machines can publish more precise item directions with a process-local .NET value in `AppContext`. This is a voluntary convention for plugins sharing a runtime.
+
+```csharp
+var key = $"SE2.Logistics.v1/{blockDefinitionGuid:N}/{inventoryDefinitionGuid:N}";
+AppContext.SetData(key, (inputGuids, outputGuids, slotAlias, isStorage));
+```
+
+Use two `Guid[]` arrays of up to 2,048 item IDs each, a distinct ASCII alphanumeric string of up to 48 characters per slot and a bool. An empty string uses the block's primary profile key. A single-inventory block may use `Guid.Empty` for the inventory definition. An empty input array with listed outputs declares an open output. Leave storage false unless compatible inputs should be collected as a group. Supply unique aliases for sibling inventories. Clear the provider's own entries on session close. Native transfer permissions, conveyor routes, owned-grid checks, filters and available stack space still apply.
 
 For example, set a network target of 20 Medikits and a Minimum of 5 in each of two supply bins. Those ten count toward the 20. For an even split of all consumables, give both ordinary storage bins **Consumables** and equal priority. **Locked** prevents transfers. **Hidden** excludes stock from counts and can make production request more.
 
@@ -117,7 +149,7 @@ This is an independent implementation informed by [Isy's published guide](https:
 | Fuel | Input top-ups only. No bottle refill. |
 | Displays | The board, local reports and one opt-in stock LCD. No multi-screen layouts. |
 
-A scan is bounded to 64 cargo containers, 1,024 cargo stacks and one scheduled move per pass. Large conveyor graphs and production scans can stop at their safety limits. A fresh scan rechecks actual server objects, ownership, route, capacity and configuration. If a transfer produces unexpected counts, the manager switches off. Inspect the inventories before continuing. The plugin does not attempt a compensating transfer.
+A scan is bounded to 256 inventories, 1,024 stacks and one scheduled move per pass. Large conveyor graphs and production scans can stop at their safety limits. A fresh scan rechecks actual server objects, ownership, route, capacity and configuration. If a transfer produces unexpected counts, the manager switches off. Inspect the inventories before continuing. The plugin does not attempt a compensating transfer.
 
 ## Development
 

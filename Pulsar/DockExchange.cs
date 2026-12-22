@@ -11,10 +11,10 @@ public static class DockExchange
     {
         if(!Allowed(sender,receiver,manual))return null;
         var sources=local.Select(b=>(Bin:b,Rule:Policy.Parse(b.Name)))
-            .Where(x=>!x.Rule.Hidden && !x.Rule.Locked && x.Bin.CanSend && !x.Bin.Id.StartsWith("Dock/",StringComparison.Ordinal))
+            .Where(x=>x.Bin.Port==null && !x.Rule.Hidden && !x.Rule.Locked && x.Bin.CanSend && !x.Bin.Id.StartsWith("Dock/",StringComparison.Ordinal))
             .OrderByDescending(x=>x.Rule.Rank).ThenBy(x=>x.Bin.Id,StringComparer.Ordinal).ToArray();
         var destinations=remote.Select(b=>(Bin:b,Rule:Policy.Parse(b.Name)))
-            .Where(x=>x.Bin.CanReceive && !x.Bin.IsManager && !x.Rule.Hidden && !x.Rule.Locked && !x.Rule.Special)
+            .Where(x=>x.Bin.Port==null && x.Bin.CanReceive && !x.Bin.IsManager && !x.Rule.Hidden && !x.Rule.Locked && !x.Rule.Special)
             .OrderBy(x=>x.Rule.Rank).ThenBy(x=>x.Bin.Id,StringComparer.Ordinal).ToArray();
         // A target is a network floor. Stocks already in protected loadouts count towards that floor.
         var totals=sources.SelectMany(x=>x.Bin.Items).GroupBy(i=>i.ItemId).ToDictionary(g=>g.Key,g=>g.Sum(i=>i.Quantity));

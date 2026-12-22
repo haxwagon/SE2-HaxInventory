@@ -17,6 +17,7 @@ internal sealed class Policy
     internal bool Locked { get; private set; }
     internal bool Hidden { get; private set; }
     internal bool Balance { get; private set; }
+    internal bool Collect { get; private set; }
     internal bool Special { get; private set; }
     internal IEnumerable<string> Categories => categories;
     internal IEnumerable<KeyValuePair<string,Quota>> Quotas => quotas;
@@ -75,6 +76,7 @@ internal sealed class Policy
                     (mode != 'A' && !decimal.TryParse(value, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out amount)) ||
                     !p.quotas.TryAdd(key, new(amount, mode))) p.Invalid = true;
             }
+            else if (tag.Equals("Collect",StringComparison.OrdinalIgnoreCase)) p.Collect = p.Special = true;
             else if (tag.Equals("Any", StringComparison.OrdinalIgnoreCase)) p.categories.Add("any");
             else if (tag.Length > 1 && tag[0] is 'P' or 'p' && char.IsDigit(tag[1]))
             {
