@@ -26,6 +26,15 @@ Check(!NetworkProfile.Enabled(offProfile) && NetworkProfile.Decode(offProfile)?.
 Check(NetworkProfile.Enabled(null) && NetworkProfile.Enabled(NetworkProfile.Encode(new())),"new and legacy controllers default on");
 var shipProfile=ManagerProfile.Target(new(),"Iron Ore","12");
 var baseProfile=ManagerProfile.Edit(new(),"AutoPull","");
+foreach(var key in new[]{"AutoPull","AutoPush","AutoAssign","Fuel","Refinery","LCD"}){
+    var enabled=ManagerProfile.Edit(ManagerProfile.Edit(new(),key,"on"),key,"on");
+    var disabled=ManagerProfile.Edit(ManagerProfile.Edit(enabled,key,"off"),key,"off");
+    bool Read(InventorySettings s)=>key switch{
+        "AutoPull"=>s.AutoPull,"AutoPush"=>s.AutoPush,"AutoAssign"=>s.AutoAssign,
+        "Fuel"=>s.ServiceFuel,"Refinery"=>s.FeedRefineries,_=>s.LiveLcd
+    };
+    Check(Read(enabled)&&!Read(disabled),"absolute batch choice "+key);
+}
 var autoShip=ManagerProfile.Edit(shipProfile,"AutoPush","");
 var accepting=B("Dock/warehouse","Base [Ores]");
 Move? Push(InventorySettings ship,InventorySettings station,bool manual,Store[] cargo,Store? to=null)=>
@@ -221,6 +230,10 @@ var suggested=StorageGuide.Suggestions([supply,protectedBin,spare,B("manager",""
 Check(suggested.Count==1 && suggested["spare"]=="[Consumables]","guide offers empty ordinary bins only");
 Check(StorageGuide.Suggestions([supply,spare],new(),(_,_,_)=>false).Count==0,"no disconnected offers");
 var goal=ManagerProfile.Target(new(),"Jetpack Fuel Tank","20");
+foreach(string rule in new[]{"Minimum","Keep","All","Limit","Export"}){
+    var tags=StorageGuide.Loadout("","Fe","4",rule);
+    Check(StorageGuide.ReadLoadout(tags,"Iron","Fe")?.Mode==rule,"show saved item rule "+rule);
+}
 var keep=StorageGuide.Loadout("","Jetpack Fuel Tank","5","Keep");
 Check(Sort(supply,B("reserve",keep)).Single().Quantity==5,"exact consumable loadout");
 Check(Sort(B("s",keep,fuel),B("overflow","[Consumables]")).Single().Quantity==7,"excess consumables");

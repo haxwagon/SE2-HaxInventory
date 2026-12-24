@@ -160,3 +160,8 @@ A scan is bounded to 256 inventories, 1,024 stacks and one scheduled move per pa
 This is a development build for Windows. Use a copy of your world. The SDK project supplies the block content. The companion plugin supplies the live behavior. The [contributor guide](CONTRIBUTING.md) explains how to build and test with a local Pulsar source folder. PluginHub and Workshop publication are separate steps.
 
 Original Hax work is available under the [MIT license](LICENSE). Retain the [Keen prototype notice](licenses/Keen-prototype.txt) for the bundled helpers. External dependencies, the game, the SDK and assets referenced from the game keep their own terms.
+
+
+## Control panel groups
+
+Use Power for individual managers or a selection. Network choices and shared stock targets apply once per running network. Set target uses the entered quantity on each network. Storage rules belong to the individual inventory you are editing. Mixed means the selected blocks have different settings. Choose a value to apply it to the group.

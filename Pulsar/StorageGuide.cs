@@ -36,6 +36,15 @@ public static class StorageGuide
         return labels.Count==0?"Unassigned · can supply items":string.Join(" · ",labels);
     }
 
+    public static (string Mode,string Quantity)? ReadLoadout(string text,string id,string? oldKey=null)
+    {
+        var entries=Policy.Parse(text).Quotas;
+        Quota? Find(string? key)=>entries.FirstOrDefault(p=>p.Key.Equals(key,StringComparison.OrdinalIgnoreCase)).Value;
+        if((Find(id)??Find(oldKey)) is not {} q)return null;
+        string mode=q.Mode switch{'A'=>"All",'M'=>"Minimum",'L' when q.Amount==0=>"Export",'L'=>"Limit",_=>"Keep"};
+        return (mode,q.Amount.ToString("G29",CultureInfo.InvariantCulture));
+    }
+
     public static string Loadout(string tags,string label,string quantity,string mode)
     {
         if(mode=="Export"){mode="Limit";quantity="0";}

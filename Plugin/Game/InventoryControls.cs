@@ -50,9 +50,91 @@ internal sealed partial class BlockSection
         finally{Volatile.Write(ref item.Importing,0);}
     }
 
+    Control CreateGroup(){
+        var members=selected!.Select(b=>new Selection(b.Model.EntityId)).ToArray();
+        selection=members[0];
+        foreach(var m in members)m.Members=members;
+        var body=new StackPanel{Spacing=6};
+        var info=Label("");
+        body.Children.Add(Label($"Inventory managers · {members.Length}",19));
+        body.Children.Add(info);
+        var refresh=new List<Action>();
+        void Send(Order order,string key="",bool? desired=null,Func<Status,bool>? value=null){
+            if(!Matches()||bound==null||bound!=Hooks.Current||Volatile.Read(ref bound.Active)!=members[0])return;
+            foreach(var m in members){
+                if(m.Message is not {Ready:true} v || order!=Order.Enable&&(!v.Enabled||!v.Running) || value!=null&&value(v)==desired)continue;
+                Interlocked.CompareExchange(ref m.Pending,new Request(order,Environment.TickCount64,v.Revision,key,desired==true?"on":"off"),null);
+            }
+        }
+        void Toggle(string title,Order order,string key,Func<Status,bool> value){
+            var choice=new Choice(body,title,["On","Off"],i=>Send(order,key,i==0,value));
+            refresh.Add(()=>{
+                var states=members.Select(m=>m.Message).OfType<Status>()
+                    .Where(s=>s.Ready&&(order==Order.Enable||s.Enabled&&s.Running)).ToArray();
+                choice.Row.IsEnabled=states.Length>0;
+                choice.Show(Common(states,s=>value(s)?0:1));
+            });
+        }
+        Toggle("Power",Order.Enable,"",v=>v.Enabled);
+        body.Children.Add(Label("Each selected conveyor network receives these settings once.",14));
+        Toggle("Auto-assign",Order.Edit,"AutoAssign",v=>v.Settings.AutoAssign);
+        Toggle("Auto-pull",Order.Edit,"AutoPull",v=>v.Settings.AutoPull);
+        Toggle("Auto-push",Order.Edit,"AutoPush",v=>v.Settings.AutoPush);
+        Toggle("Auto-craft",Order.AutoCraft,"",v=>v.Settings.AutoCraft);
+        Toggle("Fuel",Order.Edit,"Fuel",v=>v.Settings.ServiceFuel);
+        Toggle("Feed refineries",Order.Edit,"Refinery",v=>v.Settings.FeedRefineries);
+        Toggle("Live LCD",Order.Edit,"LCD",v=>v.Settings.LiveLcd);
+        body.Children.Add(Label("Shared stock target · per active network",15));
+        var products=new ComboBox{HorizontalAlignment=HorizontalAlignment.Stretch,PlaceholderText="Select an item"};
+        var quantity=new TextBox{Watermark="Quantity",MaxLength=18};
+        string[] keys=[];
+        var set=Command("Set target",()=>{
+            if(!Matches()||bound==null||bound!=Hooks.Current||Volatile.Read(ref bound.Active)!=members[0]||
+                (uint)products.SelectedIndex>=keys.Length)return;
+            string key=keys[products.SelectedIndex];
+            foreach(var m in members){
+                if(m.Message is not {Ready:true,Running:true,Enabled:true} v||v.Catalog?.Any(c=>c.Key==key)!=true)continue;
+                Interlocked.CompareExchange(ref m.Pending,new Request(Order.Target,Environment.TickCount64,v.Revision,key,quantity.Text??""),null);
+            }
+        });
+        body.Children.Add(products);body.Children.Add(quantity);body.Children.Add(set);
+        Status[] last=[];
+        products.SelectionChanged+=(_,_)=>Guard(()=>{
+            if((uint)products.SelectedIndex>=keys.Length)return;
+            string key=keys[products.SelectedIndex];
+            var counts=members.Select(m=>m.Message).OfType<Status>().Where(v=>v.Running&&v.Enabled)
+                .Select(v=>v.Settings.Targets.TryGetValue(key,out var q)?q.ToString(System.Globalization.CultureInfo.InvariantCulture):"0")
+                .Distinct().ToArray();
+            quantity.Text=counts.Length==1?counts[0]:"";
+            quantity.Watermark=counts.Length>1?"Mixed":"Quantity";
+        });
+        refresh.Add(()=>{
+            var active=members.Select(m=>m.Message).OfType<Status>().Where(v=>v.Enabled&&v.Running).ToArray();
+            if(active.Length==0){products.IsEnabled=quantity.IsEnabled=set.IsEnabled=false;last=[];return;}
+            products.IsEnabled=quantity.IsEnabled=true;set.IsEnabled=products.SelectedIndex>=0&&!string.IsNullOrWhiteSpace(quantity.Text);
+            if(products.IsDropDownOpen||last.Length==active.Length&&active.Select((s,i)=>ReferenceEquals(s.Catalog,last[i].Catalog)).All(x=>x))return;
+            last=active;
+            var shared=(active[0].Catalog??[]).DistinctBy(c=>c.Key).OrderBy(c=>c.Label).ToArray();
+            var intersection=shared.Select(c=>c.Key).ToHashSet();
+            foreach(var state in active.Skip(1))intersection.IntersectWith((state.Catalog??[]).Select(c=>c.Key));
+            shared=shared.Where(c=>intersection.Contains(c.Key)).ToArray();
+            if(keys.SequenceEqual(shared.Select(c=>c.Key)))return;
+            products.SelectedIndex=-1;
+            keys=shared.Select(c=>c.Key).ToArray();products.ItemsSource=shared.Select(c=>c.Label).ToArray();
+        });
+        body.Children.Add(Command("Publish LCD",()=>Send(Order.Panel)));
+        body.Children.Add(Command("Use suggested bins",()=>Send(Order.Assign)));
+        update=()=>{
+            info.Text=$"{members.Count(m=>m.Message is {Ready:true,Enabled:true,Running:true})}/{members.Length} running · network settings apply to running managers";
+            foreach(var f in refresh)f();
+        };
+        return body;
+    }
+
     Control Create(EntityId id)
     {
         var item=selection=new Selection(id);
+        item.Members=[item];
         var body=new StackPanel{Spacing=6};
         var heading=Label("Inventory manager",19);
         var status=Label("Waiting for the local server…");
@@ -99,9 +181,15 @@ internal sealed partial class BlockSection
             button.Background=Brush.Parse(active?"#12615C":"#223442");
             button.Foreground=Brush.Parse(active?"#FFFFFF":"#C2D6E1");
         }
-        var top=Row(commands);
-        var power=Add(top,"On",()=>Send(Order.Enable,value:displayed?.Enabled==true?"off":"on"));
-        var scanTime=Note(top);
+        var switches=new List<(Choice Row,Func<Status,bool> Read)>();
+        void Switch(Panel panel,string label,Order order,string key,Func<Status,bool> read){
+            var choice=new Choice(panel,label,["On","Off"],i=>{
+                if(displayed is {} state&&read(state)!=(i==0))Send(order,key,i==0?"on":"off");
+            });
+            switches.Add((choice,read));
+        }
+        Switch(commands,"Power",Order.Enable,"",v=>v.Enabled);
+        var scanTime=Note(commands);
         scanTime.VerticalAlignment=VerticalAlignment.Center;
         var summary=Note(commands);
         var alert=Note(commands);
@@ -124,7 +212,7 @@ internal sealed partial class BlockSection
         }
         Show(0);
         var bins=pages[0];var production=pages[1];var services=pages[2];var activity=pages[3];
-        var automatic=Add(Row(bins),"Auto-assign",()=>Send(Order.Edit,"AutoAssign"));
+        Switch(bins,"Auto-assign",Order.Edit,"AutoAssign",v=>v.Settings.AutoAssign);
         var suggested=Note(bins);
         var assign=Add(Row(bins),"Use suggested bins",()=>Send(Order.Assign));
         static StackPanel Section(StackPanel parent,string label){
@@ -214,14 +302,15 @@ internal sealed partial class BlockSection
         var source=Note(editor);
         var restore=Add(Row(editor),"Use block rules",()=>{if(currentId!=null)Send(Order.Tags,currentId,"");});
         var draft=Note(editor);
-        var toggles=new List<(string Tag,Button Button)>();
-        var ranks=new List<(string Tag,Button Button)>();
+        var toggles=new List<(string Tag,Choice Option)>();
+        Choice? priority=null;
         var tags=Input("Optional advanced rules",260,2048);
         var error=Note(editor);error.Foreground=Brush.Parse("#FFB285");
         void Highlight(string text){
-            foreach(var (tag,button) in toggles)Mark(button,text.Contains("["+tag+"]",StringComparison.OrdinalIgnoreCase));
-            foreach(var (tag,button) in ranks)Mark(button,tag.Length==0?
-                !System.Text.RegularExpressions.Regex.IsMatch(text,@"\[[Pp]\d+\]"):text.Contains(tag,StringComparison.OrdinalIgnoreCase));
+            foreach(var (tag,option) in toggles)option.Show(text.Contains("["+tag+"]",StringComparison.OrdinalIgnoreCase)?0:1);
+            priority?.Show(text.Contains("[P1]",StringComparison.OrdinalIgnoreCase)?0:
+                text.Contains("[P9999]",StringComparison.OrdinalIgnoreCase)?2:
+                System.Text.RegularExpressions.Regex.IsMatch(text,@"\[[Pp]\d+\]")?-1:1);
         }
         string Summary(string text)=>selectedBin?.Port!=null && string.IsNullOrWhiteSpace(text)
             ?selectedBin.Port.OpenOutput?"Matching destinations may collect items.":"Choose an item to add a rule."
@@ -299,28 +388,27 @@ internal sealed partial class BlockSection
         Add(picker,"Previous",()=>SelectBin(-1));
         Add(picker,"Next",()=>SelectBin(1));
         var roleHint=Note(editor,"Equal-priority bins share each matching item evenly.");
-        void Toggle(string tag){
-            var text=tags.Text??"";
-            var token="["+tag+"]";
-            if(text.Contains(token,StringComparison.OrdinalIgnoreCase))Draft(text.Replace(token,"",StringComparison.OrdinalIgnoreCase).Trim());
-            else Draft((text+" "+token).Trim());
+        Choice Flag(Panel parent,string tag,string title,bool category=false){
+            var option=new Choice(parent,title,["On","Off"],i=>{
+                string text=tags.Text??"",token="["+tag+"]";
+                if(i==0&&category&&text.Contains('=')){error.Text="Clear the loadout first or use another container.";return;}
+                text=text.Replace(token,"",StringComparison.OrdinalIgnoreCase);
+                Draft((i==0?text+" "+token:text).Trim());
+            });
+            toggles.Add((tag,option));
+            return option;
         }
-        var roles=Row(editor);
-        foreach(string role in StorageGuide.Roles)
-            toggles.Add((role,Add(roles,role=="Any"?"Overflow":role,()=>{
-                if((tags.Text??"").Contains('=')){error.Text="Clear the loadout first or use another container.";return;}
-                Toggle(role);
-            })));
-        var collect=Add(Row(editor),"Collect compatible items",()=>Toggle("Collect"));
-        toggles.Add(("Collect",collect));
-        var flags=Row(editor);
-        foreach(string flag in new[]{"Locked","Hidden"})toggles.Add((flag,Add(flags,flag,()=>Toggle(flag))));
-        Add(flags,"Clear",()=>Draft(""));
+        var roles=new StackPanel{Spacing=4};
+        editor.Children.Add(roles);
+        foreach(string role in StorageGuide.Roles)Flag(roles,role,role=="Any"?"Overflow":role,true);
+        var collect=Flag(editor,"Collect","Collect compatible").Row;
+        foreach(string flag in new[]{"Locked","Hidden"})Flag(editor,flag,flag);
+        Add(Row(editor),"Clear",()=>Draft(""));
         Note(editor,"Locked stops transfers. Hidden excludes stock from totals.");
-        Note(editor,"Fill priority",true);
-        var rank=Row(editor);
-        foreach(var pair in new[]{("First","[P1]"),("Normal",""),("Last","[P9999]")})
-            ranks.Add((pair.Item2,Add(rank,pair.Item1,()=>Draft((System.Text.RegularExpressions.Regex.Replace(tags.Text??"",@"\[[Pp]\d+\]","")+" "+pair.Item2).Trim()))));
+        priority=new Choice(editor,"Fill priority",["First","Normal","Last"],i=>{
+            string tag=i==0?"[P1]":i==2?"[P9999]":"";
+            Draft((System.Text.RegularExpressions.Regex.Replace(tags.Text??"",@"\[[Pp]\d+\]","")+" "+tag).Trim());
+        });
         var reserves=new StackPanel{Spacing=4};
         editor.Children.Add(reserves);
         Note(reserves,"Item rules",true);
@@ -328,7 +416,10 @@ internal sealed partial class BlockSection
         var direction=Note(reserves);
         string? reserveItem=null;
         var qty=Input("Amount",112,16);
-        var modes=new Dictionary<string,Button>();
+        var modes=new ComboBox{HorizontalAlignment=HorizontalAlignment.Stretch};
+        var ruleRow=new StackPanel();
+        TerminalRow.Add(ruleRow,"Item rule",modes);
+        var ruleActions=new WrapPanel();
         var amountRow=new WrapPanel();
         var pickReserve=ItemPicker(reserves,key=>{
             reserveItem=key.Length==0?null:key;
@@ -340,23 +431,25 @@ internal sealed partial class BlockSection
                 (false,true)=>"Output · Export releases all. Limit leaves the amount you choose.",
                 _=>"Minimum keeps extras. Keep returns surplus. All gathers leftovers."
             };
-            foreach(var (mode,button) in modes){
-                button.IsVisible=mode switch{
-                    "Minimum" or "All"=>receive,
-                    "Export" or "Limit"=>send,
-                    "Keep"=>send && receive,
-                    _=>true
-                };
-                button.IsVisible &= reserveItem!=null;
-            }
+            var allowed=new[]{"Minimum","Keep","Limit","All","Export"}.Where(mode=>mode switch{
+                "Minimum" or "All"=>receive,"Keep"=>send&&receive,_=>send
+            }).ToArray();
+            modes.ItemsSource=allowed;
+            var legacy=displayed?.Catalog?.FirstOrDefault(c=>c.Id==key)?.Key;
+            var saved=StorageGuide.ReadLoadout(tags.Text??"",key,legacy);
+            int index=saved is {} prior?Array.IndexOf(allowed,prior.Mode):-1;
+            modes.SelectedIndex=index>=0?index:allowed.Length>0?0:-1;
+            qty.Text=saved?.Quantity??"1";
+            ruleRow.IsVisible=ruleActions.IsVisible=reserveItem!=null && allowed.Length>0;
             amountRow.IsVisible=reserveItem!=null && (receive || send);
         },c=>selectedBin?.Port is not {} p || p.Accepts(c.Id) || p.Supplies(c.Id));
         amountRow.Children.Add(qty);
         foreach(var preset in new[]{"1","5","10","25","50","100"})Add(amountRow,preset,()=>qty.Text=preset);
         reserves.Children.Add(amountRow);
-        var loadout=Row(reserves);
-        foreach(var mode in new[]{"Minimum","Keep","Limit","All","Export","Remove"})
-            modes[mode]=Add(loadout,mode,()=>{
+        reserves.Children.Add(ruleRow);reserves.Children.Add(ruleActions);
+        Add(ruleActions,"Set rule",()=>{if(modes.SelectedItem is string mode)ApplyRule(mode);});
+        Add(ruleActions,"Remove",()=>ApplyRule("Remove"));
+        void ApplyRule(string mode){
                 if(reserveItem==null || displayed?.Catalog is not {} catalog){error.Text="Select an item first.";return;}
                 var choice=catalog.First(c=>c.Id==reserveItem);
                 try{
@@ -368,7 +461,7 @@ internal sealed partial class BlockSection
                     Draft(text);
                 }
                 catch(InvalidDataException ex){error.Text=ex.Message;}
-            });
+        }
         setup=bin=>{
             var port=bin.Port;
             roleHint.IsVisible=roles.IsVisible=port==null;
@@ -412,25 +505,22 @@ internal sealed partial class BlockSection
         var jobs=Row(production);
         var preview=Add(jobs,"Preview production",()=>Send(Order.Production));
         var craft=Add(jobs,"Queue batch",()=>Send(Order.Craft));
-        var auto=Add(jobs,"Auto-craft off",()=>Send(Order.AutoCraft));
+        Switch(production,"Auto-craft",Order.AutoCraft,"",v=>v.Settings.AutoCraft);
         Note(production,"Preload ingredients. Confirm a preview within 30 seconds or enable Auto-craft.");
         Note(services,"Machine supply",true);
         Note(services,"Optional. Feed the emptiest eligible input up to 10% of its mass capacity. Never pull fuel back out. Mark a machine !manual to skip it.");
-        var devices=Row(services);
-        var fuel=Add(devices,"Fuel",()=>Send(Order.Edit,"Fuel"));
-        var refinery=Add(devices,"Ore",()=>Send(Order.Edit,"Refinery"));
-        Note(services,"Fuel includes ice and reactor fuel. Ore supplies smelters and refineries. Processing still needs an order.");
-        Note(services,"Docked cargo",true);
+        Switch(services,"Fuel",Order.Edit,"Fuel",v=>v.Settings.ServiceFuel);
+        Switch(services,"Feed refineries",Order.Edit,"Refinery",v=>v.Settings.FeedRefineries);
+        Note(services,"Docked transfers",true);
         Note(services,"Push surplus works even when both switches are off. For automatic transfers, enable Auto-push on the sender and Auto-pull on the receiver. Stock targets and protected loadouts stay aboard.");
-        var sharing=Row(services);
-        var pull=Add(sharing,"Auto-pull",()=>Send(Order.Edit,"AutoPull"));
-        var push=Add(sharing,"Auto-push",()=>Send(Order.Edit,"AutoPush"));
+        Switch(services,"Auto-pull",Order.Edit,"AutoPull",v=>v.Settings.AutoPull);
+        Switch(services,"Auto-push",Order.Edit,"AutoPush",v=>v.Settings.AutoPush);
         var docks=new StackPanel{Spacing=3};services.Children.Add(docks);
         Note(services,"Stock screen",true);
         Note(services,"Set one standalone LCD to Text and Image with only [HaxStock] as its text. Live updates run every 10 seconds during sorting. Editing the LCD stops updates.");
         var outputs=Row(services);
         var publish=Add(outputs,"Publish LCD",()=>Send(Order.Panel));
-        var live=Add(outputs,"Live LCD",()=>Send(Order.Edit,"LCD"));
+        Switch(services,"Live LCD",Order.Edit,"LCD",v=>v.Settings.LiveLcd);
         Note(services,"Settings save with the manager. Enabled managers resume after loading. Optional profile import replaces settings and switches auto-craft off.");
         Note(services,"Import and reports folder · "+SE2Core.Log.Folder);
         var import=Add(Row(services),"Import HaxInventory.json",()=>Send(Order.Import));
@@ -480,10 +570,9 @@ internal sealed partial class BlockSection
             status.IsVisible=state.Detail!="Monitoring connected cargo every 2 seconds.";
             commands.IsVisible=state.Ready;
             if(!state.Ready)return;
-            power.Content=state.Enabled?"On":"Off";
-            Mark(power,state.Enabled);
+            foreach(var option in switches)option.Row.Show(option.Read(state)?0:1);
             scanTime.Text="Last scan  "+state.LastScan;
-            bool ready=state.Enabled && state.Scanned;
+            bool ready=state.Enabled && state.Running;
             nav.IsVisible=summary.IsVisible=alert.IsVisible=ready;
             foreach(var page in pages)page.IsEnabled=ready;
             if(!ready){foreach(var page in pages)page.IsVisible=false;return;}
@@ -497,20 +586,12 @@ internal sealed partial class BlockSection
             suggested.IsVisible=assign.IsVisible;
             suggested.Text=suggestions==null?"":string.Join("\n",suggestions.Select(pair=>
                 StorageGuide.Label(state.Stores.Single(s=>s.Id==pair.Key))+" → "+StorageGuide.Describe(pair.Value)));
-            automatic.Content=state.Settings.AutoAssign?"Auto-assign on":"Auto-assign off";
-            Mark(automatic,state.Settings.AutoAssign);
             picker.IsEnabled=state.Stores.Count>0;
             editor.IsEnabled=save.IsEnabled=picker.IsEnabled;
             publish.IsEnabled=preview.IsEnabled=ready;
             craft.IsEnabled=ready && state.CanCraft;
-            addTask.IsEnabled=tasks.IsEnabled=auto.IsEnabled=fuel.IsEnabled=refinery.IsEnabled=live.IsEnabled=import.IsEnabled=ready;
+            addTask.IsEnabled=tasks.IsEnabled=import.IsEnabled=ready;
             docks.IsEnabled=ready;
-            pull.Content=state.Settings.AutoPull?"Auto-pull on":"Auto-pull off";
-            push.Content=state.Settings.AutoPush?"Auto-push on":"Auto-push off";
-            auto.Content=state.Settings.AutoCraft?"Auto-craft on":"Auto-craft off";
-            fuel.Content=state.Settings.ServiceFuel?"Fuel on":"Fuel off";
-            refinery.Content=state.Settings.FeedRefineries?"Ore on":"Ore off";
-            live.Content=state.Settings.LiveLcd?"Live LCD on":"Live LCD off";
             if(previous?.Stores!=state.Stores || previous?.Settings!=state.Settings || previous?.Docks!=state.Docks){
                 if(previous?.Settings.Tasks.Count<state.Settings.Tasks.Count)task.Text="";
                 RenderSettings(state);

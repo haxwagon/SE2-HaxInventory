@@ -15,13 +15,14 @@ internal sealed record Status(string Title,string Detail,bool Running,bool Ready
 // Only immutable commands and snapshots cross the UI/server boundary.
 internal sealed class Selection(EntityId id)
 {
+    internal Selection[] Members=[];
     internal readonly EntityId Id=id;
     internal Request? Pending;
     internal volatile Status? Message;
     internal long Seen;
     internal int Importing;
     internal Keen.Game2.Simulation.WorldObjects.CubeBlocks.CubeBlockComponent? Leader,Source;
-    internal long RefreshAt;
+    internal long RefreshAt,ShownRevision;
 }
 
 internal sealed class Channel(Session client,Session server)

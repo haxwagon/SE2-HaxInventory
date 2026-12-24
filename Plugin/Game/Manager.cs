@@ -49,57 +49,67 @@ internal sealed class Manager(CubeBlockComponent anchor)
                CargoScan.IsManager(b.Definition.Guid) && !managers.ContainsKey(b))managers.Add(b,new Manager(b));
         }
         long Started(CubeBlockComponent b)=>managers.TryGetValue(b,out var m) && m.runId!=0?m.runId:long.MaxValue;
-        var panel=Volatile.Read(ref link.Active);
-        if(panel!=null && now-Interlocked.Read(ref panel.Seen)>500)panel=null;
-        Manager? shown=null;
-        Request? request=null;
-        if(panel!=null){
-            request=Interlocked.Exchange(ref panel.Pending,null);
-            var ids=server.SessionComponents.Components.OfType<SinglePlayerSecureEntityIdsSessionComponent>().SingleOrDefault();
-            var block=ids?.TryGetEntity(panel.Id,null)?.TryGet<CubeBlockComponent>();
-            if(block!=null && CargoScan.IsManager(block.Definition.Guid) && CargoScan.Valid(server,block)){
-                try{
-                    if(!managers.TryGetValue(block,out var own))managers.Add(block,own=new Manager(block));
-                    if(request?.Order==Order.Enable && now-request.Time<=2000 &&
-                       Volatile.Read(ref link.Active)==panel && CargoScan.Authorized(server,block.Grid)){
-                        ProfileSave.Enable(block.Entity,request.Value=="on");
-                        own.Reset();
-                        own.next=0;
-                        panel.RefreshAt=0;
-                        request=null;
+        var group=Volatile.Read(ref link.Active);
+        if(group!=null && now-Interlocked.Read(ref group.Seen)>500)group=null;
+        Dictionary<Manager,List<(Selection Panel, Request? Action)>>? views=null;
+        if(group!=null){
+            views=new();
+            foreach(var panel in group.Members){
+                Manager? shown=null;
+                var request=Interlocked.Exchange(ref panel.Pending,null);
+                var ids=server.SessionComponents.Components.OfType<SinglePlayerSecureEntityIdsSessionComponent>().SingleOrDefault();
+                var block=ids?.TryGetEntity(panel.Id,null)?.TryGet<CubeBlockComponent>();
+                if(block!=null && CargoScan.IsManager(block.Definition.Guid) && CargoScan.Valid(server,block)){
+                    try{
+                        if(!managers.TryGetValue(block,out var own))managers.Add(block,own=new Manager(block));
+                        if(request?.Order==Order.Enable && now-request.Time<=2000 &&
+                           Volatile.Read(ref link.Active)==group && CargoScan.Authorized(server,block.Grid)){
+                            ProfileSave.Enable(block.Entity,request.Value=="on");
+                            own.Reset();
+                            own.next=0;
+                            panel.RefreshAt=0;
+                            request=null;
+                        }
+                        if(panel.Leader==null || panel.Source!=block || request!=null || now>=panel.RefreshAt ||
+                           !CargoScan.Valid(server,panel.Leader)){
+                            panel.Source=block;
+                            panel.Leader=CargoScan.Leader(server,block,Started);
+                            panel.RefreshAt=now+500;
+                        }
+                        var leader=panel.Leader;
+                        if(!managers.TryGetValue(leader,out shown))managers.Add(leader,shown=new Manager(leader));
+                    }catch(Exception ex){panel.Message=Unresolved;Log.Write("Network lookup · "+ex.Message);}
+                    if(shown!=null){
+                        if(!views.TryGetValue(shown,out var list))views[shown]=list=new();
+                        list.Add((panel,request));
                     }
-                    if(panel.Leader==null || panel.Source!=block || request!=null || now>=panel.RefreshAt ||
-                       !CargoScan.Valid(server,panel.Leader)){
-                        panel.Source=block;
-                        panel.Leader=CargoScan.Leader(server,block,Started);
-                        panel.RefreshAt=now+500;
-                    }
-                    var leader=panel.Leader;
-                    if(!managers.TryGetValue(leader,out shown))managers.Add(leader,shown=new Manager(leader));
-                }catch(Exception ex){panel.Message=Unresolved;Log.Write("Network lookup · "+ex.Message);}
-            }else panel.Message=Unresolved;
+                }else panel.Message=Unresolved;
+            }
         }
         foreach(var (block,manager) in managers){
-            bool visible=shown==manager;
-            var order=visible?request:null;
+            // Blocks on one network share a leader. Send the network command only once.
+            var members=views?.GetValueOrDefault(manager);
+            bool visible=members!=null;
+            var (panel,order)=members?.FirstOrDefault(m=>m.Action!=null)??default;
+            if(visible)panel??=members![0].Panel;
             if(order!=null && (order.Revision!=manager.control || now-order.Time>2000 ||
-                Volatile.Read(ref link.Active)!=panel))order=null;
+                Volatile.Read(ref link.Active)!=group))order=null;
             if(order==null && now<manager.next){
-                if(visible)manager.Show(panel!);
+                if(members!=null)foreach(var m in members)manager.Show(m.Panel);
                 continue;
             }
             manager.next=now+2000;
             try{
                 if(!CargoScan.Valid(server,block) || !CargoScan.IsManager(block.Definition.Guid)){
                     managers.Remove(block);
-                    if(visible)panel!.Message=Unresolved;
+                    if(members!=null)foreach(var m in members)m.Panel.Message=Unresolved;
                     continue;
                 }
                 var elected=CargoScan.Leader(server,block,Started);
                 if(elected!=block){
                     // Retain followers so a split or power change brings them back automatically.
                     manager.Reset();
-                    if(visible)panel!.RefreshAt=0;
+                    if(members!=null)foreach(var m in members)m.Panel.RefreshAt=0;
                     continue;
                 }
                 manager.Update(link,visible?panel:null,order,now,Started);
@@ -111,17 +121,15 @@ internal sealed class Manager(CubeBlockComponent anchor)
                 Log.Write("Inventory retry · "+ex.Message);
             }
             try{manager.Broadcast(link,now);}catch(Exception ex){Log.Write("Inventory display · "+ex.Message);}
-            if(visible)manager.Show(panel!);
+            if(members!=null)foreach(var m in members)manager.Show(m.Panel);
         }
     }
 
-    long shownRevision;
-    Selection? lastPanel;
     void Show(Selection panel){
-        if(lastPanel==panel && revision==shownRevision && panel.Message?.Revision==control &&
-           panel.Message.CanCraft==production.HasOffer)return;
-        lastPanel=panel;shownRevision=revision;
         bool enabled=ProfileSave.Enabled(panel.Source!.Entity);
+        if(panel.ShownRevision==revision && panel.Message is {} prior && prior.Revision==control &&
+           prior.Enabled==enabled && prior.CanCraft==production.HasOffer)return;
+        panel.ShownRevision=revision;
         panel.Message=new(title,detail,selected!=null && !standby,true,selected!=null,production.HasOffer,control,
             settings,stores,enabled,selected?.Suggestions,push==null?selected?.DockStatus:"Pushing surplus to "+push.Key,history.Reverse().ToArray(),selected?.DockNames,
             selected?.Products,stock,catalog,lastScan);
@@ -186,7 +194,7 @@ internal sealed class Manager(CubeBlockComponent anchor)
             _=Rules.QueueReport(Log.Folder,scan.Stores,scan.Moves,settings);
         }
         if(link.Closed || link.Server!=Sessions.Server || server.IsUnloading ||
-            request!=null && Volatile.Read(ref link.Active)!=panel || Environment.TickCount64-now>2000)
+            request!=null && (panel==null||Volatile.Read(ref link.Active)!=panel.Members[0]) || Environment.TickCount64-now>2000)
             throw new InvalidDataException("Inventory request interrupted. Refreshing automatically.");
         var controllers=scan.Controllers();
         lastScan=LocalTime();
@@ -218,7 +226,7 @@ internal sealed class Manager(CubeBlockComponent anchor)
                 Order.Tags when !request.Key.StartsWith("Dock/",StringComparison.Ordinal) && stores.Any(s=>s.Id==request.Key)=>ManagerProfile.Tag(settings,request.Key,request.Value),
                 Order.Edit=>ManagerProfile.Edit(settings,request.Key,request.Value),
                 Order.Target=>ManagerProfile.Target(settings,request.Key,request.Value),
-                Order.AutoCraft=>ManagerProfile.Crafting(settings,!settings.AutoCraft),
+                Order.AutoCraft=>ManagerProfile.Crafting(settings,ManagerProfile.Switch(settings.AutoCraft,request.Value)),
                 Order.Import=>ManagerProfile.Crafting(request.Profile??throw new InvalidDataException(request.Value),false),
                 _=>throw new InvalidDataException("Select a connected container first.")
             };

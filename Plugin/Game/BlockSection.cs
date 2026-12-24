@@ -58,10 +58,10 @@ internal sealed partial class BlockSection
     List<ControlPanelEntityViewModel>? Read()
     {
         if(!screen.IsEffectivelyVisible || screen.DataContext is not ControlPanelViewModel vm ||
-            vm.BlockTerminalSelection.Count!=1 || pending!.GetValue(vm) is not 0 ||
-            inspected!.GetValue(vm) is not List<ControlPanelEntityViewModel> {Count:1} shown ||
-            shown[0].VisualsDetailModel?.BlockDefinition?.Guid is not {} guid || !CargoScan.IsManager(guid))return null;
-        return shown;
+            vm.BlockTerminalSelection.Count==0 || pending!.GetValue(vm) is not 0 ||
+            inspected!.GetValue(vm) is not List<ControlPanelEntityViewModel> {Count:>0} shown ||
+            !shown.All(b=>b.VisualsDetailModel?.BlockDefinition is {} def && CargoScan.IsManager(def.Guid)))return null;
+        return shown.DistinctBy(b=>b.Model.EntityId).ToList();
     }
     bool Matches()=>selected!=null && Read() is {} shown && selected.SequenceEqual(shown);
     void Clear()
@@ -89,7 +89,7 @@ internal sealed partial class BlockSection
             if(scroll.Content is not StackPanel {Tag:"Hax.BlockControls"} host)return;
             if(!host.Children.Contains(slot))host.Children.Insert(0,slot);
             selected=item.ToArray();
-            slot.Child=Create(selected[0].Model.EntityId);
+            slot.Child=selected.Length>1?CreateGroup():Create(selected[0].Model.EntityId);
             slot.IsVisible=true;
             scroll.Offset=default;
             Log.Write($"Control Panel opened for {selected.Length} blocks");
@@ -99,11 +99,5 @@ internal sealed partial class BlockSection
     static TextBlock Label(string text,int size=16)=>new(){
         Text=text,FontSize=size,Foreground=Brush.Parse("#DDECF6"),TextWrapping=TextWrapping.Wrap
     };
-    static Button Command(string text,Action run)
-    {
-        var button=new Button{Name="MethodButton",Content=text,Margin=new Thickness(0,2,6,2),MinWidth=92,MinHeight=36,
-            HorizontalContentAlignment=HorizontalAlignment.Center};
-        button.Click+=(_,_)=>Guard(run);
-        return button;
-    }
+    internal static Button Command(string text,Action run)=>TerminalRow.ActionButton(text,run);
 }

@@ -28,11 +28,15 @@ public static class ManagerProfile
         return changed;
     }
 
+    public static bool Switch(bool current,string value)=>value switch{
+        "on"=>true,"off"=>false,""=>!current,
+        _=>throw new InvalidDataException("Choose On or Off.")
+    };
     public static InventorySettings Edit(InventorySettings source,string key,string value)
     {
-        if(key=="AutoAssign")return Copy(source,assign:!source.AutoAssign);
-        if(key=="AutoPull")return Copy(source,pull:!source.AutoPull);
-        if(key=="AutoPush")return Copy(source,push:!source.AutoPush);
+        if(key=="AutoAssign")return Copy(source,assign:Switch(source.AutoAssign,value));
+        if(key=="AutoPull")return Copy(source,pull:Switch(source.AutoPull,value));
+        if(key=="AutoPush")return Copy(source,push:Switch(source.AutoPush,value));
         var changed=Copy(source);
         switch(key){
             case "Task":
@@ -41,9 +45,9 @@ public static class ManagerProfile
                     changed.Tasks.Contains(task))throw new InvalidDataException("Use a unique task of 1–60 characters. Limit 16.");
                 changed.Tasks.Add(task);break;
             case "Done":changed.Tasks.Remove(value);break;
-            case "Fuel":changed.ServiceFuel=!source.ServiceFuel;break;
-            case "Refinery":changed.FeedRefineries=!source.FeedRefineries;break;
-            case "LCD":changed.LiveLcd=!source.LiveLcd;break;
+            case "Fuel":changed.ServiceFuel=Switch(source.ServiceFuel,value);break;
+            case "Refinery":changed.FeedRefineries=Switch(source.FeedRefineries,value);break;
+            case "LCD":changed.LiveLcd=Switch(source.LiveLcd,value);break;
             default:throw new InvalidDataException("Unknown manager option.");
         }
         return changed;
